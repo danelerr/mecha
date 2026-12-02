@@ -1,0 +1,55 @@
+{
+  "startedAt": "2026-12-02T21:34:33.400Z",
+  "quote": {
+    "mark": 71.74,
+    "level": 66.22,
+    "baseProbability": 0.006397806466354392,
+    "volRatio": 0.8789925183889549,
+    "adjustedDistance": 0.08760029054755554,
+    "fairProbability": 0.003427396321261282,
+    "quotedProbability": 0.005141094481891923,
+    "sample": {
+      "hits": 56,
+      "windows": 8753
+    }
+  },
+  "balancesBefore": {
+    "house": 499.999999,
+    "trader": 990
+  },
+  "create": {
+    "market": "FBgBswE9HFDyMV4RiSvRLngT4B84fy5EeAgG16cfYCZC",
+    "tx": "https://explorer.solana.com/tx/318rMbd4p16om8SXCpdZSBeKgWFtsYgoPrMMw6vZXDvKBCSZ17AKUWtCLmkwHvNqfm1YPxKRAdT3SMdYBDGEKFmH?cluster=devnet"
+  },
+  "pushDown": {
+    "usdc": 21.025566537673903,
+    "tx": "https://explorer.solana.com/tx/2kKcoamFEHZ4T8jQBkLUFCftGRotBti8qcMwBBvbvG6nU8E1afNRyzcvAzFFLzxXrVDcvgU43Wunf2Lj5Mv3BvWn?cluster=devnet"
+  },
+  "executableQuote": {
+    "payout": 20,
+    "premium": 0.1496746959951838,
+    "effectivePrice": 0.00748373479975919,
+    "markup": 1.4562200757777506,
+    "poolPrice": 0.00513915095955686
+  },
+  "buy": {
+    "tx": "https://explorer.solana.com/tx/WZ56NaQtbUc4HyM4nZnPSrbwQivfEhfAkWZPVbChMBMbEokxSZwu9Ud4Rv8BKaCw2Mkz4Vv42S6voZDenBUpVh6?cluster=devnet",
+    "premium": 0.149675,
+    "yesBought": 20.23675
+  },
+  "freeze": {
+    "tx": "https://explorer.solana.com/tx/4iRYdEedN7MR9eWbeA1uw6Pe7fDpUCcfZtazzM2VYfZsSSffmsxKFYyPQQ5fdpXBfM2gvtR1oAvfqE7BD1xDyRkA?cluster=devnet"
+  },
+  "buyAfterFreeze": "failed as expected: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x1774. \nLogs: \n[\n  \"Program ComputeBudget1111",
+  "thirdPartyDeposit": "https://explorer.solana.com/tx/4iXfixywTFJ7WroLGgMUruF3bA8A3tMaQKLvNREjmrgP52MzCr1o97bx7RWQ8zRZKVY18BztC3nmV1RnMpavGBxW?cluster=devnet",
+  "buyAfterReopen": "failed: Simulation failed. \nMessage: Transaction simulation failed: Error processing Instruction 1: custom program error: 0x177f. \nLogs: \n[\n  \"Program ComputeBudget1111",
+  "resolve": "https://explorer.solana.com/tx/43amDGTvsQgcwPyavCk6cEQvLznzK5KDumYftJU4y8wT2cFFxNr7AmKUWcd5rXNQytbTSstUXBm2rqFSXNggP64d?cluster=devnet",
+  "claim": {
+    "tx": "https://explorer.solana.com/tx/2LBbxgTktWx4jMt7gJTHPWAgMdYT892uE3HuzFbxfTEF5oGPhuxSZGZFdojs9sSDxPQTPrKKKeTfeAfZVX2f3zmy?cluster=devnet",
+    "received": 20.23675
+  },
+  "balancesAfter": {
+    "house": 279.186185,
+    "trader": 1005.087075
+  }
+}
