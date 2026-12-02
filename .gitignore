@@ -1,0 +1,16 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.keystore
+*.jks
+*-wallet.json
+*-keypair.json
+.expo/
+dist/
+build/
+android/
+ios/
+*.apk
+*.aab
+.DS_Store
