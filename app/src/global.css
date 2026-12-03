@@ -3,3 +3,16 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/* HeroUI's default accent (oklch L 0.6204) gives its snow foreground 3.59:1, under the 4.5:1 that segment and
+   button labels need. Same hue and chroma, lightness 0.55: 4.75:1 in both themes. */
+@layer theme {
+  :root {
+    @variant light {
+      --accent: oklch(0.55 0.195 253.83);
+    }
+    @variant dark {
+      --accent: oklch(0.55 0.195 253.83);
+    }
+  }
+}
