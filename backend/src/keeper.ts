@@ -12,7 +12,7 @@ import { explorerTx } from "./config.js";
 
 export const FREEZE_BUFFER = 0.015; // stop selling once the price is within 1.5% of the barrier
 const CLOSE_BEFORE_END_SECS = 25;
-const TICK_MS = 2_000;
+const TICK_MS = 1_000; // a replay plays ~1.2 recorded minutes per second, so check often
 
 export function replayPlayMs(cover: CoverRecord): number {
   return (cover.endTs - CLOSE_BEFORE_END_SECS - 10) * 1000 - cover.createdAt;

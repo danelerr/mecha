@@ -2,6 +2,7 @@
 // keeper; the trader's wallet only signs the buy and claim transactions this server returns, on the phone.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { devnetClient, explorerTx, loadKeypair, MUSDC_FAUCET } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
@@ -48,11 +49,22 @@ function required(url: URL, key: string): string {
   return v;
 }
 
+async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> {
+  try {
+    return Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner))).value.uiAmount ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
 async function marketStatus(cover: CoverRecord) {
   const m = await client.fetchMarket(new PublicKey(cover.market));
   const pool = m ? poolStateAt(m, Date.now() / 1000) : null;
+  // What the trader holds now: YES tokens before a claim, none after.
+  const traderYes = m ? await tokenBalance(new PublicKey(cover.trader), m.yesMint) : 0;
   return {
     ...cover,
+    traderYes,
     freezeLevel: +(cover.level * (1 + FREEZE_BUFFER)).toFixed(4),
     chain: m && {
       resolved: m.resolved,

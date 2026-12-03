@@ -30,8 +30,31 @@ function AppTabs() {
         },
       }}
     >
+      <Tabs.Screen name="index" options={{ href: null }} />
       <Tabs.Screen
-        name="(wallet)"
+        name="cover"
+        options={{
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              color={color as string}
+              name={focused ? 'shield-checkmark' : 'shield-checkmark-outline'}
+              size={size}
+            />
+          ),
+          title: 'Cover',
+        }}
+      />
+      <Tabs.Screen
+        name="covers"
+        options={{
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons color={color as string} name={focused ? 'list' : 'list-outline'} size={size} />
+          ),
+          title: 'My covers',
+        }}
+      />
+      <Tabs.Screen
+        name="wallet"
         options={{
           tabBarIcon: ({ color, focused, size }) => (
             <Ionicons color={color as string} name={focused ? 'wallet' : 'wallet-outline'} size={size} />
@@ -45,6 +68,7 @@ function AppTabs() {
           tabBarIcon: ({ color, focused, size }) => (
             <Ionicons color={color as string} name={focused ? 'construct' : 'construct-outline'} size={size} />
           ),
+          href: null,
           title: 'Tools',
         }}
       />
