@@ -1,19 +1,25 @@
-// Mecha API for the Android app (devnet). The house keypair creates and funds cover markets; the
-// trader's wallet only ever signs the buy transaction this server returns, on the phone.
+// Mecha API for the Android app (devnet). The house keypair creates and funds cover markets and runs the
+// keeper; the trader's wallet only signs the buy and claim transactions this server returns, on the phone.
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
+import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { devnetClient, explorerTx, loadKeypair, MUSDC_FAUCET } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
 import { estimatePrice } from "./pricing.js";
 import { MIN_SEED_PRICE, quoteCover, seededPool } from "./amm.js";
-import { liveQuote, pushDownTo } from "./market.js";
+import { liveQuote, poolPrice, poolStateAt, pushDownTo } from "./market.js";
 import { markPrice, traderAccount } from "./phoenix.js";
-import { buildBuyCoverTx } from "./tx.js";
+import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
+import { CoverStore, type CoverRecord } from "./covers.js";
+import { FREEZE_BUFFER, startKeeper } from "./keeper.js";
+import { loadReplay } from "./replay.js";
 
 const PORT = Number(process.env.MECHA_PORT ?? 8787);
 const POOL_MULTIPLE = 10;
+const REPLAY_DURATION_SECS = 420;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
 const { connection, client } = devnetClient(house);
+const store = new CoverStore();
 
 let candles: Candle[] = [];
 let candlesAt = 0;
@@ -36,34 +42,73 @@ function send(res: ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body, (_, v) => (typeof v === "bigint" ? v.toString() : v)));
 }
 
+function required(url: URL, key: string): string {
+  const v = url.searchParams.get(key);
+  if (!v) throw Object.assign(new Error(`missing ${key}`), { status: 400 });
+  return v;
+}
+
+async function marketStatus(cover: CoverRecord) {
+  const m = await client.fetchMarket(new PublicKey(cover.market));
+  const pool = m ? poolStateAt(m, Date.now() / 1000) : null;
+  return {
+    ...cover,
+    freezeLevel: +(cover.level * (1 + FREEZE_BUFFER)).toFixed(4),
+    chain: m && {
+      resolved: m.resolved,
+      winningSide: m.winningSide,
+      endTs: Number(m.endTs.toString()),
+      poolPrice: pool && pool.lEff > 0 && (pool.reserveYes > 0 || pool.reserveNo > 0) ? poolPrice(pool) : null,
+      totalLpShares: i80f48ToNumber(BigInt(m.totalLpShares.toString())),
+    },
+  };
+}
+
 type Handler = (url: URL, req: IncomingMessage) => Promise<unknown>;
 
 const routes: Record<string, Handler> = {
-  "GET /health": async () => ({ ok: true, house: house.publicKey.toBase58() }),
+  "GET /health": async () => ({ ok: true, house: house.publicKey.toBase58(), covers: store.all().length }),
 
-  // Phoenix account by wallet, read-only.
-  "GET /phoenix": async (url) => traderAccount(required(url, "authority")),
+  // Phoenix account by wallet, read-only, plus the current SOL mark.
+  "GET /phoenix": async (url) => ({ mark: await markPrice("SOL"), ...(await traderAccount(required(url, "authority"))) }),
 
-  // Price of a cover: distance below the current mark, window in hours, payout in USDC.
+  // Price of a cover: distance below the current mark, window in hours, payout in mUSDC.
   "GET /quote": async (url) => {
     const distance = Number(required(url, "distance"));
     const hours = Number(url.searchParams.get("hours") ?? 8);
-    const payout = Number(url.searchParams.get("payout") ?? 100);
+    const payout = Number(url.searchParams.get("payout") ?? 20);
     const price = estimatePrice(await solCandles(), { distance, hours });
     const q = quoteCover(seededPool(payout * POOL_MULTIPLE, price.quotedProbability), payout, price.quotedProbability);
-    return { mark: await markPrice("SOL"), ...price, payout, premium: q.premium, effectivePrice: q.effectivePrice };
+    return { mark: await markPrice("SOL"), ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
+  },
+
+  // Replays available, with their real window.
+  "GET /replays": async () => {
+    const p = loadReplay("sol-2026-12-03");
+    return [{ name: p.name, source: p.source, start: p.start, open: p.open, low: p.low, lowAt: p.lowAt, close: p.close }];
   },
 
   // Opens a cover market for the trader and returns the unsigned buy transaction to sign.
+  // mode "replay" plays a recorded wick over ~7 minutes instead of watching the live Phoenix mark.
   "POST /cover": async (_url, req) => {
-    const { trader, distance, hours = 8, payout = 20, durationSecs } = await readJson(req);
-    const traderKey = new PublicKey(trader);
-    const mark = await markPrice("SOL");
-    const level = +(mark * (1 - Number(distance))).toFixed(2);
-    const price = estimatePrice(await solCandles(), { distance: Number(distance), hours });
+    const body = await readJson(req);
+    const trader = new PublicKey(body.trader);
+    const distance = Number(body.distance);
+    const hours = Number(body.hours ?? 8);
+    const payout = Number(body.payout ?? 20);
+    const mode: "live" | "replay" = body.mode === "replay" ? "replay" : "live";
+    if (!(distance > 0 && distance < 0.5)) throw Object.assign(new Error("distance must be between 0 and 0.5"), { status: 400 });
+    if (!(payout > 0 && payout <= 100)) throw Object.assign(new Error("payout must be between 0 and 100 mUSDC"), { status: 400 });
+
+    const replay = mode === "replay" ? loadReplay(String(body.replay ?? "sol-2026-12-03")) : null;
+    const startPrice = replay ? replay.open : await markPrice("SOL");
+    const level = +(startPrice * (1 - distance)).toFixed(4);
+    const price = estimatePrice(await solCandles(), { distance, hours });
+    const durationSecs = mode === "replay" ? REPLAY_DURATION_SECS : Math.round(Number(body.durationSecs ?? hours * 3600));
+
     const created = await client.send.createMarket({
-      name: `SOL<=${level} ${hours}h`,
-      durationSecs: durationSecs ?? hours * 3600,
+      name: `SOL<=${level.toFixed(2)} ${mode === "replay" ? "replay" : `${hours}h`}`,
+      durationSecs,
       initialPriceBps: Math.round(Math.max(price.quotedProbability, MIN_SEED_PRICE) * 10_000),
       depositUsdc: payout * POOL_MULTIPLE,
     });
@@ -71,20 +116,59 @@ const routes: Record<string, Handler> = {
     const push = await pushDownTo(client, market, price.quotedProbability);
     const q = await liveQuote(client, market, payout);
     const premiumMicro = Math.ceil(q.premium * 1e6);
-    const tx = await buildBuyCoverTx(connection, client, market, traderKey, premiumMicro, Math.floor(payout * 0.99 * 1e6));
-    return {
+    const tx = await buildBuyCoverTx(connection, client, market, trader, premiumMicro, Math.floor(payout * 0.99 * 1e6));
+    const m = (await client.fetchMarket(market))!;
+
+    const cover: CoverRecord = {
       market: created.marketPda,
+      trader: trader.toBase58(),
+      mode,
+      replay: replay?.name,
       level,
-      mark,
+      startPrice,
       hours,
       payout,
       premium: premiumMicro / 1e6,
       quotedProbability: price.quotedProbability,
+      createdAt: Date.now(),
+      endTs: Number(m.endTs.toString()),
+    };
+    store.put(cover);
+    return {
+      cover,
       fairProbability: price.fairProbability,
       createTx: explorerTx(created.signature),
       pushDownTx: push && explorerTx(push.sig),
       transaction: tx,
     };
+  },
+
+  // The app reports the signature of the buy it signed.
+  "POST /cover/bought": async (_url, req) => {
+    const { market, signature } = await readJson(req);
+    const cover = store.get(String(market));
+    if (!cover) throw Object.assign(new Error("unknown market"), { status: 404 });
+    cover.buyTx = explorerTx(String(signature));
+    store.put(cover);
+    return cover;
+  },
+
+  "GET /cover": async (url) => {
+    const cover = store.get(required(url, "market"));
+    if (!cover) throw Object.assign(new Error("unknown market"), { status: 404 });
+    return marketStatus(cover);
+  },
+
+  "GET /covers": async (url) => {
+    const trader = required(url, "trader");
+    const mine = store.all().filter((c) => c.trader === trader).sort((a, b) => b.createdAt - a.createdAt);
+    return Promise.all(mine.map(marketStatus));
+  },
+
+  // Unsigned claim transaction for a resolved market.
+  "POST /claim": async (_url, req) => {
+    const { market, trader } = await readJson(req);
+    return { transaction: await buildClaimTx(connection, client, new PublicKey(market), new PublicKey(trader)) };
   },
 
   // Devnet only: test mUSDC from the pm-AMM faucet and a little devnet SOL for fees.
@@ -105,12 +189,6 @@ const routes: Record<string, Handler> = {
   },
 };
 
-function required(url: URL, key: string): string {
-  const v = url.searchParams.get(key);
-  if (!v) throw Object.assign(new Error(`missing ${key}`), { status: 400 });
-  return v;
-}
-
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "OPTIONS") return send(res, 204, null);
@@ -120,6 +198,10 @@ createServer(async (req, res) => {
     send(res, 200, await handler(url, req));
   } catch (e) {
     const err = e as Error & { status?: number };
+    console.error(`${req.method} ${url.pathname}:`, err.message);
     send(res, err.status ?? 500, { error: err.message });
   }
-}).listen(PORT, () => console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`));
+}).listen(PORT, () => {
+  console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`);
+  startKeeper(client, house, store);
+});

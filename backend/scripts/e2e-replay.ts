@@ -1,0 +1,42 @@
+// End-to-end test against the running API, with a devnet keypair standing in for the phone wallet:
+// buy a replay cover, wait for the keeper to see the wick and resolve, then claim.
+import { Connection, Transaction, sendAndConfirmRawTransaction } from "@solana/web3.js";
+import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { DEVNET_RPC, MUSDC, explorerTx, loadKeypair } from "../src/config.js";
+
+const API = process.env.MECHA_API ?? "http://localhost:8787";
+const trader = loadKeypair("MECHA_TRADER_KEYPAIR");
+const connection = new Connection(DEVNET_RPC, "confirmed");
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const musdc = async () => Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(MUSDC, trader.publicKey))).value.uiAmount);
+const call = async (path: string, body?: unknown) => {
+  const res = await fetch(API + path, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+  const json = await res.json();
+  if (!res.ok) throw new Error(`${path}: ${JSON.stringify(json)}`);
+  return json as any;
+};
+async function signAndSend(b64: string) {
+  const tx = Transaction.from(Buffer.from(b64, "base64"));
+  tx.partialSign(trader);
+  return sendAndConfirmRawTransaction(connection, tx.serialize(), { commitment: "confirmed" });
+}
+
+const before = await musdc();
+const opened = await call("/cover", { trader: trader.publicKey.toBase58(), distance: 0.077, hours: 8, payout: 20, mode: "replay" });
+console.log("cover", opened.cover.market, "level", opened.cover.level, "premium", opened.cover.premium);
+const buySig = await signAndSend(opened.transaction);
+await call("/cover/bought", { market: opened.cover.market, signature: buySig });
+console.log("bought", explorerTx(buySig));
+
+let status: any;
+for (;;) {
+  status = await call(`/cover?market=${opened.cover.market}`);
+  const lowest = status.lowest?.price;
+  process.stdout.write(`\rlowest ${lowest ?? "-"} touch ${status.touch ? "YES" : "no"} frozen ${status.frozen?.reason ?? "-"} resolved ${status.resolved?.side ?? "-"}   `);
+  if (status.resolved) break;
+  await sleep(10_000);
+}
+console.log("\ntouch:", status.touch, "\nresolved:", status.resolved);
+const claim = await call("/claim", { market: opened.cover.market, trader: trader.publicKey.toBase58() });
+const claimSig = await signAndSend(claim.transaction);
+console.log("claimed", explorerTx(claimSig), "net mUSDC", +((await musdc()) - before).toFixed(6));

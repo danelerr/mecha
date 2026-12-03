@@ -44,3 +44,19 @@ export async function buildBuyCoverTx(
   tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
   return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
 }
+
+// The trader's claim after a market resolves: redeems the winning tokens for mUSDC.
+export async function buildClaimTx(connection: Connection, client: PmAmmClient, market: PublicKey, trader: PublicKey): Promise<string> {
+  const m = await client.fetchMarket(market);
+  if (!m) throw new Error(`market ${market.toBase58()} not found`);
+  const ixs: TransactionInstruction[] = [ComputeBudgetProgram.setComputeUnitLimit({ units: CU.HEAVY })];
+  for (const mint of [m.yesMint, m.noMint, m.collateralMint]) {
+    const ix = await ataIfMissing(connection, trader, trader, mint);
+    if (ix) ixs.push(ix);
+  }
+  ixs.push(await client.ix.claimWinnings({ signer: trader, market }));
+  const tx = new Transaction().add(...ixs);
+  tx.feePayer = trader;
+  tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+}

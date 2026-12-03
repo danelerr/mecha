@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "gate": "tsx scripts/gate.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "serve": "tsx src/server.ts"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.2.2",
