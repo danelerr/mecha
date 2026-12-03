@@ -2,7 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { type Href, useRouter } from 'expo-router'
 import { useState } from 'react'
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { Pressable, Text, TextInput, View } from 'react-native'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { explorerTx, mechaApi, type PhoenixPosition } from '@/features/mecha/data-access/mecha-api'
@@ -11,11 +13,13 @@ import {
   ActionButton,
   C,
   DataRow,
+  Disclosure,
   HAIRLINE,
   Rule,
   Screen,
   Stat,
   Stepper,
+  SwapText,
   T,
   TabRow,
   TextLink,
@@ -31,8 +35,31 @@ const PAYOUTS = [10, 20, 50]
 type Source = 'replay' | 'phoenix'
 type Result = { text: string; link?: string }
 
-const utc = (iso: string) => iso.slice(11, 16)
 const Divider = () => <View style={{ backgroundColor: C.rule, height: HAIRLINE }} />
+
+// Plays the 3 Dec move again on the chart.
+function PlayButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityLabel="Play the 3 Dec move again"
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        alignItems: 'center',
+        borderColor: C.edge,
+        borderRadius: 6,
+        borderWidth: 1,
+        height: 40,
+        justifyContent: 'center',
+        opacity: pressed ? 0.6 : 1,
+        width: 40,
+      })}
+    >
+      <Ionicons color={C.text} name="play" size={16} />
+    </Pressable>
+  )
+}
 
 export function MechaFeatureCover() {
   const wallet = useMobileWallet()
@@ -46,8 +73,8 @@ export function MechaFeatureCover() {
   const [hours, setHours] = useState(8)
   const [payout, setPayout] = useState(20)
   const [pricingOpen, setPricingOpen] = useState(false)
+  const [playKey, setPlayKey] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const [openedAt] = useState(() => Date.now())
 
   const replays = useQuery({ queryKey: ['replays'], queryFn: mechaApi.replays })
   const chart = useQuery({
@@ -110,10 +137,6 @@ export function MechaFeatureCover() {
       if (!/cancel/i.test(String(e))) setResult({ text: friendlyError(e, 'connect your wallet') })
     })
 
-  const endsAt = new Date(openedAt + effectiveHours * 3_600_000).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  })
   const premium = quote.data?.premium
 
   const action = !account
@@ -136,7 +159,7 @@ export function MechaFeatureCover() {
         }}
         options={[
           { value: 'replay', label: '3 Dec replay' },
-          { value: 'phoenix', label: 'My Phoenix position' },
+          { value: 'phoenix', label: 'Phoenix' },
         ]}
         value={source}
       />
@@ -231,13 +254,15 @@ export function MechaFeatureCover() {
 
       {(source === 'replay' && replay) || (source === 'phoenix' && picked) ? (
         <View style={{ gap: 16, paddingTop: 24 }}>
-          <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
             <Text style={[T.title, { color: C.text }]}>
               {source === 'replay' ? 'SOL 10x long' : `SOL ${picked!.side}`}
             </Text>
-            <Text style={[T.label, { color: C.steel }]}>
-              {source === 'replay' ? 'Replay of 3 Dec' : 'Phoenix, live'}
-            </Text>
+            {source === 'replay' ? (
+              <PlayButton onPress={() => setPlayKey((k) => k + 1)} />
+            ) : (
+              <Text style={[T.label, { color: C.steel }]}>Phoenix, live</Text>
+            )}
           </View>
           <View style={{ flexDirection: 'row', gap: 28 }}>
             {entry ? <Stat label="Entry" value={entry.toFixed(2)} /> : null}
@@ -253,47 +278,38 @@ export function MechaFeatureCover() {
 
       {chart.data && (source === 'replay' || picked) ? (
         <View style={{ paddingTop: 20 }}>
-          <WickChart candles={chart.data.candles} entry={entry} level={liquidation} />
+          <WickChart candles={chart.data.candles} entry={entry} level={liquidation} playKey={playKey} />
         </View>
-      ) : null}
-
-      {source === 'replay' && replay && liquidation ? (
-        <Text style={[T.body, { color: C.text, paddingTop: 12 }]}>
-          It touched {usd(liquidation)} at {utc(replay.lowAt)} UTC and was back at {usd(replay.close)} by 15:00. Mecha
-          pays on the touch.
-        </Text>
       ) : null}
 
       <Rule spacing={28} />
 
-      <Text style={[T.title, { color: C.text }]}>Cover the next {effectiveHours} hours</Text>
+      <Text style={[T.title, { color: C.text }]}>Cover {effectiveHours} hours</Text>
       {source === 'phoenix' ? (
         <View style={{ paddingTop: 8 }}>
           <TabRow<number>
             label="Window"
             onChange={setHours}
-            options={WINDOWS.map((h) => ({ value: h, label: `${h} hours` }))}
+            options={WINDOWS.map((h) => ({ value: h, label: `${h} h` }))}
             value={hours}
           />
         </View>
-      ) : null}
-      {liquidation ? (
-        <Text style={[T.body, { color: C.text, paddingTop: 8 }]}>
-          Pays if SOL touches {usd(liquidation)} {source === 'replay' ? 'during the replay' : `before ${endsAt}`}.
-        </Text>
       ) : null}
 
       <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', paddingTop: 20 }}>
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[T.label, { color: C.steel }]}>You pay</Text>
-          <Text style={[T.figure, { color: premium ? C.text : C.steel }]}>
-            {premium ? premium.toFixed(2) : quote.isFetching ? '…' : '–'}
-          </Text>
+          <SwapText
+            style={[T.figure, { color: premium ? C.text : C.steel }]}
+            text={premium ? premium.toFixed(2) : quote.isFetching ? '…' : '–'}
+          />
           <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
         </View>
         <View style={{ flex: 1, gap: 2 }}>
-          <Text style={[T.label, { color: C.steel }]}>You get</Text>
-          <Text style={[T.figure, { color: C.text }]}>{payout}</Text>
+          <Text style={[T.label, { color: C.steel }]}>
+            You get at <Text style={{ color: C.liq }}>{liquidation ? liquidation.toFixed(2) : '…'}</Text>
+          </Text>
+          <SwapText style={[T.figure, { color: C.text }]} text={String(payout)} />
           <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
         </View>
       </View>
@@ -304,32 +320,23 @@ export function MechaFeatureCover() {
       <View style={{ paddingTop: 12 }}>
         <Stepper format={(v) => musdc(v)} label="Payout" onChange={setPayout} options={PAYOUTS} value={payout} />
         <Divider />
-        <DataRow
-          label={`Chance of a touch in ${effectiveHours} hours`}
-          value={quote.data ? pct(quote.data.quotedProbability) : '–'}
-        />
+        <DataRow label="Touch chance" value={quote.data ? pct(quote.data.quotedProbability) : '–'} />
         <Divider />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded: pricingOpen }}
+        <Disclosure
           disabled={!quote.data}
-          onPress={() => setPricingOpen((o) => !o)}
-          style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', minHeight: 48 }}
+          label="Pricing"
+          onToggle={() => setPricingOpen((o) => !o)}
+          open={pricingOpen}
         >
-          <Text style={[T.row, { color: C.steel }]}>How it’s priced</Text>
-          <Text style={[T.row, { color: C.text }]}>{pricingOpen ? 'Hide' : 'Show'}</Text>
-        </Pressable>
-        {pricingOpen && quote.data ? (
-          <View style={{ paddingLeft: 12 }}>
-            <DataRow
-              label={`${effectiveHours}-hour windows that touched, last 365 days`}
-              value={pct(quote.data.baseProbability)}
-            />
-            <DataRow label="This week’s volatility against the year" value={`×${quote.data.volRatio.toFixed(2)}`} />
-            <DataRow label="With a 1.5× margin" value={pct(quote.data.quotedProbability)} />
-            <DataRow label="What the pool charges" value={pct(quote.data.premium / quote.data.payout)} />
-          </View>
-        ) : null}
+          {pricingOpen && quote.data ? (
+            <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={{ paddingLeft: 12 }}>
+              <DataRow label="Touch rate, 365 days" value={pct(quote.data.baseProbability)} />
+              <DataRow label="Volatility, week vs year" value={`×${quote.data.volRatio.toFixed(2)}`} />
+              <DataRow label="With 1.5× margin" value={pct(quote.data.quotedProbability)} />
+              <DataRow label="Pool price" value={pct(quote.data.premium / quote.data.payout)} />
+            </Animated.View>
+          ) : null}
+        </Disclosure>
         <Divider />
       </View>
 
@@ -347,7 +354,7 @@ export function MechaFeatureCover() {
       </View>
 
       <Text style={[T.label, { color: C.steel, paddingTop: 24 }]}>
-        Devnet, test tokens. It pays when the price touches the level, not when your account is liquidated.
+        Pays on a price touch, not on your account. Devnet.
       </Text>
       {account ? (
         <View style={{ alignItems: 'flex-start', paddingTop: 12 }}>
