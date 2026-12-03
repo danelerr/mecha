@@ -4,15 +4,41 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* HeroUI's default accent (oklch L 0.6204) gives its snow foreground 3.59:1, under the 4.5:1 that segment and
-   button labels need. Same hue and chroma, lightness 0.55: 4.75:1 in both themes. */
+/* Mecha's night palette. The product covers the hours you are not watching, and its key moment is a wick
+   touching a liquidation level, so the app runs on a night ink with a flame accent for the wick and the action,
+   and red only for the liquidation level. Contrast on night #12142B: wax 15.52, ash 7.64, flame 8.87,
+   ember 6.52, moss 9.72; night text on a flame button 8.87; boundary line #5A5F94 3.01 (non-text). */
 @layer theme {
   :root {
     @variant light {
       --accent: oklch(0.55 0.195 253.83);
     }
     @variant dark {
-      --accent: oklch(0.55 0.195 253.83);
+      --background: #12142b;
+      --foreground: #f2ede4;
+      --surface: #1c1f3f;
+      --surface-foreground: #f2ede4;
+      --surface-secondary: #232750;
+      --surface-secondary-foreground: #f2ede4;
+      --overlay: #1c1f3f;
+      --overlay-foreground: #f2ede4;
+      --muted: #a4a6c8;
+      --default: #232750;
+      --default-foreground: #f2ede4;
+      --accent: #f5a524;
+      --accent-foreground: #12142b;
+      --field-background: #1c1f3f;
+      --field-foreground: #f2ede4;
+      --field-placeholder: #a4a6c8;
+      --field-border: #5a5f94;
+      --success: #5fd39c;
+      --success-foreground: #12142b;
+      --danger: #ff6b6b;
+      --danger-foreground: #12142b;
+      --border: #5a5f94;
+      --separator: #33375e;
+      --focus: #f5a524;
+      --link: #f5a524;
     }
   }
 }

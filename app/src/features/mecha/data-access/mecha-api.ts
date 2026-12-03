@@ -73,6 +73,21 @@ export interface Cover {
   traderYes?: number
 }
 
+export interface Candle {
+  t: number
+  o: number
+  h: number
+  l: number
+  c: number
+}
+
+export interface Chart {
+  mode: 'replay' | 'live'
+  source: string
+  minutesPerCandle: number
+  candles: Candle[]
+}
+
 export interface Replay {
   name: string
   source: string
@@ -88,6 +103,7 @@ export const mechaApi = {
   quote: (distance: number, hours: number, payout: number) =>
     call<Quote>(`/quote?distance=${distance}&hours=${hours}&payout=${payout}`),
   replays: () => call<Replay[]>('/replays'),
+  chart: (mode: 'replay' | 'live') => call<Chart>(`/chart?mode=${mode}`),
   openCover: (body: { trader: string; distance: number; hours: number; payout: number; mode: 'live' | 'replay' }) =>
     call<{ cover: Cover; transaction: string; fairProbability: number }>('/cover', body),
   reportBuy: (market: string, signature: string) => call<Cover>('/cover/bought', { market, signature }),

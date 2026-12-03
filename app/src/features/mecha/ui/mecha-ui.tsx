@@ -10,7 +10,12 @@ const usdFormat = new Intl.NumberFormat('en-US', { currency: 'USD', style: 'curr
 const pctFormat = (digits: number) =>
   new Intl.NumberFormat('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits, style: 'percent' })
 
+// Android ships Roboto Condensed as `sans-serif-condensed`: the display face for prices and headings.
+export const DISPLAY = { fontFamily: 'sans-serif-condensed', fontWeight: '700' } as const
+
 export const usd = (x: number) => usdFormat.format(x)
+// A no-break space keeps an amount and its unit on one line.
+export const musdc = (x: number, digits = 0) => `${x.toFixed(digits)} mUSDC`
 // Intl writes a hyphen-minus; the typographic minus reads better next to figures.
 export const pct = (x: number, digits = 2) => pctFormat(digits).format(x).replace('-', '−')
 
@@ -40,7 +45,7 @@ export function Segmented<T extends string | number>({
               onPress={() => onChange(o.value)}
             >
               <View
-                className={`min-h-11 items-center justify-center rounded-xl border px-3 py-2 ${
+                className={`min-h-11 items-center justify-center rounded-full border px-4 py-2 ${
                   active ? 'border-accent bg-accent' : 'border-border'
                 }`}
               >

@@ -94,6 +94,33 @@ const routes: Record<string, Handler> = {
     return { mark: await markPrice("SOL"), ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
   },
 
+  // Candles for the app's chart. replay: the recorded wick in 10-minute candles; live: the last 24 hourly candles.
+  "GET /chart": async (url) => {
+    if (url.searchParams.get("mode") === "replay") {
+      const p = loadReplay(url.searchParams.get("name") ?? "sol-2026-12-03");
+      const per = 10;
+      const candles = [];
+      for (let i = 0; i < p.candles.length; i += per) {
+        const g = p.candles.slice(i, i + per);
+        candles.push({
+          t: g[0]![0]!,
+          o: g[0]![1]!,
+          h: Math.max(...g.map((c) => c[2]!)),
+          l: Math.min(...g.map((c) => c[3]!)),
+          c: g[g.length - 1]![4]!,
+        });
+      }
+      return { mode: "replay", source: p.source, minutesPerCandle: per, candles };
+    }
+    const recent = (await solCandles()).slice(-24);
+    return {
+      mode: "live",
+      source: "Binance SOLUSDT 1h candles",
+      minutesPerCandle: 60,
+      candles: recent.map((c) => ({ t: c.openTime, o: c.open, h: c.high, l: c.low, c: c.close })),
+    };
+  },
+
   // Replays available, with their real window.
   "GET /replays": async () => {
     const p = loadReplay("sol-2026-12-03");
