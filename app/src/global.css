@@ -14,31 +14,32 @@
       --accent: oklch(0.55 0.195 253.83);
     }
     @variant dark {
-      --background: #12142b;
-      --foreground: #f2ede4;
-      --surface: #1c1f3f;
-      --surface-foreground: #f2ede4;
-      --surface-secondary: #232750;
-      --surface-secondary-foreground: #f2ede4;
-      --overlay: #1c1f3f;
-      --overlay-foreground: #f2ede4;
-      --muted: #a4a6c8;
-      --default: #232750;
-      --default-foreground: #f2ede4;
-      --accent: #f5a524;
-      --accent-foreground: #12142b;
-      --field-background: #1c1f3f;
-      --field-foreground: #f2ede4;
-      --field-placeholder: #a4a6c8;
-      --field-border: #5a5f94;
-      --success: #5fd39c;
-      --success-foreground: #12142b;
-      --danger: #ff6b6b;
-      --danger-foreground: #12142b;
-      --border: #5a5f94;
-      --separator: #33375e;
-      --focus: #f5a524;
-      --link: #f5a524;
+      /* Instrument palette: graphite and white, red only for liquidation (see features/mecha/ui/instrument.tsx). */
+      --background: #1b1c1e;
+      --foreground: #ffffff;
+      --surface: #26282b;
+      --surface-foreground: #ffffff;
+      --surface-secondary: #26282b;
+      --surface-secondary-foreground: #ffffff;
+      --overlay: #26282b;
+      --overlay-foreground: #ffffff;
+      --muted: #9ea1a6;
+      --default: #26282b;
+      --default-foreground: #ffffff;
+      --accent: #ffffff;
+      --accent-foreground: #1b1c1e;
+      --field-background: #1b1c1e;
+      --field-foreground: #ffffff;
+      --field-placeholder: #9ea1a6;
+      --field-border: #6b6e73;
+      --success: #ffffff;
+      --success-foreground: #1b1c1e;
+      --danger: #ff453a;
+      --danger-foreground: #1b1c1e;
+      --border: #6b6e73;
+      --separator: #34363a;
+      --focus: #ffffff;
+      --link: #ffffff;
     }
   }
 }

@@ -15,10 +15,7 @@ export function ShellUiPageHeader({
     <View className="gap-2">
       <View className="flex-row items-center gap-3">
         {icon}
-        <Text
-          className="flex-1 text-3xl text-foreground"
-          style={{ fontFamily: 'sans-serif-condensed', fontWeight: '700' }}
-        >
+        <Text className="flex-1 text-3xl text-foreground" style={{ fontWeight: '500' }}>
           {title}
         </Text>
       </View>
@@ -45,10 +42,7 @@ export function ShellUiHeaderTitle({
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
       <Ionicons color={tintColor} name={icon} size={22} />
-      {/* Roboto Condensed, the app's display face (see DISPLAY in mecha-ui). */}
-      <Text style={{ color: foregroundColor, fontFamily: 'sans-serif-condensed', fontSize: 22, fontWeight: '700' }}>
-        {title}
-      </Text>
+      <Text style={{ color: foregroundColor, fontSize: 20, fontWeight: '500' }}>{title}</Text>
     </View>
   )
 }
