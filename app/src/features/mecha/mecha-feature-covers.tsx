@@ -27,9 +27,17 @@ function left(ms: number): string {
   return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min left` : `${min} min left`
 }
 
-// The state in one word, as a chip. Red only where the price is at the liquidation level; green when paid.
-function status(c: Cover, nowMs: number): { text: string; tone: 'violet' | 'liq' | 'up'; live: boolean } {
-  if (c.resolved?.side === 'yes') return { text: 'Paid out', tone: 'up', live: false }
+// The state in a word or two, as a chip. Red only where the price is at the liquidation level; green once it
+// pays. A cover that resolved YES reads "Ready to claim" until the payout is in the wallet.
+function status(
+  c: Cover,
+  nowMs: number,
+  claimed: boolean,
+): { text: string; tone: 'violet' | 'liq' | 'up'; live: boolean } {
+  if (c.resolved?.side === 'yes') {
+    const unclaimed = !claimed && (c.traderYes ?? 0) > 0
+    return { text: unclaimed ? 'Ready to claim' : 'Paid out', tone: 'up', live: false }
+  }
   if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet', live: false }
   if (c.touch) return { text: 'Touched', tone: 'liq', live: true }
   if (nowMs / 1000 >= c.endTs) return { text: 'Settling', tone: 'violet', live: true }
@@ -68,7 +76,7 @@ function CoverRow({
   nowMs: number
   onClaim: () => void
 }) {
-  const s = status(cover, nowMs)
+  const s = status(cover, nowMs, !!claimed)
   const touch = cover.touch ? touchDetail(cover.touch) : null
   const canClaim = cover.resolved?.side === 'yes' && (claimed || (cover.traderYes ?? 0) > 0)
   const active = !cover.resolved && nowMs / 1000 < cover.endTs
