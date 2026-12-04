@@ -100,8 +100,8 @@ export interface Replay {
 
 export const mechaApi = {
   phoenix: (authority: string) => call<PhoenixAccount>(`/phoenix?authority=${encodeURIComponent(authority)}`),
-  quote: (distance: number, hours: number, payout: number) =>
-    call<Quote>(`/quote?distance=${distance}&hours=${hours}&payout=${payout}`),
+  quote: (distance: number, hours: number, payout: number, mode: 'replay' | 'live') =>
+    call<Quote>(`/quote?distance=${distance}&hours=${hours}&payout=${payout}&mode=${mode}`),
   replays: () => call<Replay[]>('/replays'),
   chart: (mode: 'replay' | 'live') => call<Chart>(`/chart?mode=${mode}`),
   openCover: (body: { trader: string; distance: number; hours: number; payout: number; mode: 'live' | 'replay' }) =>

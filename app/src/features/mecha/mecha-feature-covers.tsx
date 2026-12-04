@@ -45,6 +45,27 @@ function status(
   return { text: 'Covering', tone: 'violet', live: true }
 }
 
+// The same state as one plain sentence: what has happened and what happens next.
+function explain(c: Cover, nowMs: number, claimed: boolean): string {
+  const level = c.level.toFixed(2)
+  const pays = `${c.payout} mUSDC`
+  const until = time(c.endTs * 1000)
+  if (c.resolved?.side === 'yes') {
+    const hit = (c.touch?.price ?? c.level).toFixed(2)
+    return !claimed && (c.traderYes ?? 0) > 0
+      ? `SOL touched ${hit}, so the cover pays ${pays}. Claim it below.`
+      : `SOL touched ${hit}. The ${pays} are in your wallet.`
+  }
+  if (c.resolved?.side === 'no') return `SOL never touched ${level}. The cover expired; it cost ${musdc(c.premium, 2)}.`
+  if (c.touch) {
+    const at = touchDetail(c.touch).when
+    return `SOL touched ${c.touch.price.toFixed(2)} at ${at}. You can claim ${pays} when the cover ends at ${until}.`
+  }
+  if (nowMs / 1000 >= c.endTs) return `The cover ended at ${until}. Settling it on Solana…`
+  if (c.frozen?.reason === 'near-barrier') return `SOL is close to ${level}. If it touches before ${until}, you get ${pays}.`
+  return `If SOL touches ${level} before ${until}, you get ${pays}, even if it recovers.`
+}
+
 // How much of the window has gone by, eased between the four-second refreshes.
 function TimeBar({ fraction }: { fraction: number }) {
   const w = useSharedValue(fraction)
@@ -109,6 +130,10 @@ function CoverRow({
             </Text>
           </Chip>
         </View>
+
+        <Text accessibilityLiveRegion="polite" style={[T.row, { color: C.text }]}>
+          {explain(cover, nowMs, !!claimed)}
+        </Text>
 
         {candles ? (
           <Sparkline

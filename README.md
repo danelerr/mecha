@@ -67,18 +67,20 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 ## The app
 
 <p>
-  <img src="docs/screens/3-chart.png" width="250" alt="The chart with the crosshair on the 12:10 candle">
+  <img src="docs/screens/3-chart.png" width="250" alt="The chart's notes: where Mecha pays, and where the price came back to">
   <img src="docs/screens/5-pay.png" width="250" alt="Steps 2 and 3: the payout and what you pay">
 </p>
 
 - **One screen, three steps.** Pick the position (the 3 December replay, or a Phoenix account by address),
   choose what you get if it's hit (10, 20 or 50 mUSDC), and cover the next hours. The price reads as "you pay /
   you get", with how it is set one tap away.
-- **A chart drawn on the GPU** with Skia. Pinch to zoom keeps the candle under your fingers in place; drag to
-  pan while zoomed; double tap to reset; hold for a crosshair with the candle's time and price. The replay
-  plays the wick and flashes when it crosses the level.
-- **My covers.** Each cover shows its state (covering, touched, paid out, expired), a sparkline with the level
-  and the touch, a time bar, where the touch price came from, and the Claim button.
+- **A chart drawn on the GPU** with Skia that tells the story by itself: the replay draws the fall, flashes as
+  it crosses the liquidation line, marks "Mecha pays 20 mUSDC here" at the touch and "Back to 66.24, the long
+  was liquidated anyway" where the price recovered. Pinch to zoom keeps the candle under your fingers in place;
+  drag to pan while zoomed; double tap to reset; hold for a crosshair with the candle's time and price.
+- **My covers.** Each cover says in one sentence what happened and what comes next ("If SOL touches 62.52
+  before 23:33, you get 20 mUSDC"), with its state, a sparkline with the level and the touch, a time bar, where
+  the touch price came from, and the Claim button.
 - **Glass.** The header blurs what scrolls under it (expo-blur), and the cards are painted with Skia.
 - A three-screen welcome explains the idea before the first cover.
 
@@ -91,6 +93,11 @@ The price comes from data, not a model's assumptions (`backend/src/pricing.ts`):
 2. **Current volatility:** the distance is scaled by recent (7-day) volatility against the year's. After the
    3 December wick that factor was 1.18, which raised the 8-hour probability to 1.5%.
 3. **Floor and margin:** a 1.5× margin and a 0.25% floor are added on top.
+
+A replay is priced as of the moment its position opened: the 3 December replay uses the year before 07:00 UTC
+that day, when the volatility factor was 1.01. It shows what a trader would have paid that morning, about
+0.27 mUSDC for 20 mUSDC of cover, and the demo's price does not move with today's market. Live covers use the
+year up to now.
 
 What the trader pays is the **executable** premium on the pool's curve, which the app shows. With pool
 liquidity of 10× the payout, it was about 1.4× the quoted probability in our tests.

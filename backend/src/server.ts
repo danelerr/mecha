@@ -13,7 +13,7 @@ import { markPrice, traderAccount } from "./phoenix.js";
 import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
 import { FREEZE_BUFFER, startKeeper } from "./keeper.js";
-import { loadReplay } from "./replay.js";
+import { loadReplay, type ReplayPath } from "./replay.js";
 
 const PORT = Number(process.env.MECHA_PORT ?? 8787);
 const POOL_MULTIPLE = 10;
@@ -28,10 +28,20 @@ let candles: Candle[] = [];
 let candlesAt = 0;
 async function solCandles(): Promise<Candle[]> {
   if (Date.now() - candlesAt > 3_600_000) {
-    candles = await fetchHourlyCandles("SOLUSDT", 365);
+    // A few days over a year, so a replay from last week still gets a full year before it.
+    candles = await fetchHourlyCandles("SOLUSDT", 372);
     candlesAt = Date.now();
   }
   return candles;
+}
+
+const YEAR_MS = 365 * 24 * 3_600_000;
+// The year of hourly candles a cover is priced on. A live cover uses the year to now. A replay is priced as it
+// would have been when its position opened, on the year before the replay starts, so the demo's premium is the
+// one a trader would have seen that morning and does not move with today's market.
+async function pricingCandles(replay: ReplayPath | null): Promise<Candle[]> {
+  const end = replay ? Date.parse(replay.start) : Date.now();
+  return (await solCandles()).filter((c) => c.openTime < end && c.openTime >= end - YEAR_MS);
 }
 
 async function readJson(req: IncomingMessage): Promise<any> {
@@ -109,7 +119,8 @@ const routes: Record<string, Handler> = {
     const distance = Number(required(url, "distance"));
     const hours = Number(url.searchParams.get("hours") ?? 8);
     const payout = Number(url.searchParams.get("payout") ?? 20);
-    const price = estimatePrice(await solCandles(), { distance, hours });
+    const replay = url.searchParams.get("mode") === "replay" ? loadReplay(url.searchParams.get("replay") ?? "sol-2026-12-03") : null;
+    const price = estimatePrice(await pricingCandles(replay), { distance, hours });
     const q = quoteCover(seededPool(payout * POOL_MULTIPLE, price.quotedProbability), payout, price.quotedProbability);
     return { mark: await markPrice("SOL"), ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
   },
@@ -162,7 +173,7 @@ const routes: Record<string, Handler> = {
     const replay = mode === "replay" ? loadReplay(String(body.replay ?? "sol-2026-12-03")) : null;
     const startPrice = replay ? replay.open : await markPrice("SOL");
     const level = +(startPrice * (1 - distance)).toFixed(4);
-    const price = estimatePrice(await solCandles(), { distance, hours });
+    const price = estimatePrice(await pricingCandles(replay), { distance, hours });
     const durationSecs = mode === "replay" ? REPLAY_DURATION_SECS : Math.round(Number(body.durationSecs ?? hours * 3600));
 
     const created = await client.send.createMarket({

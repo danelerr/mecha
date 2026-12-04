@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
@@ -39,11 +40,16 @@ import { usd } from '@/features/mecha/ui/mecha-ui'
 // Zoom: pinch to zoom in on time, around the fingers; drag sideways to move while zoomed; double tap to see the
 // whole move again. The zoom runs on the UI thread (Reanimated shared values read by the Skia layer and the
 // time labels), so it follows the fingers without going through React.
+//
+// The story: when the move touches the level, a note under the low says what the cover pays there, and once the
+// whole move is drawn a note at the end says where the price came back to. Read together with the red line,
+// the chart explains the product without the text around it.
 
 const AXIS = 64
 const TAG_H = 20
 const PLAY_MS = 2400
 const MAX_ZOOM = 5
+const NOTE_W = 176
 
 // Keeps the zoomed content covering the plot: no empty space at either end.
 function clampPan(p: number, z: number, right: number) {
@@ -94,12 +100,18 @@ export function WickChart({
   entry,
   height = 300,
   level,
+  onPlay,
+  payout,
   playKey = 0,
 }: {
   candles: Candle[]
   entry?: number
   height?: number
   level?: number
+  /** Shows a "Watch the drop" button under the chart that plays the move again. */
+  onPlay?: () => void
+  /** What the cover pays, for the note at the touch. */
+  payout?: number
   playKey?: number
 }) {
   const [width, setWidth] = useState(0)
@@ -230,10 +242,23 @@ export function WickChart({
   const zoomGestures = useSimultaneousGestures(pinch, drag)
   const gestures = useCompetingGestures(scrub, zoomGestures, doubleTap)
   const lowIndex = n ? candles.reduce((best, c, i) => (c.l < candles[best]!.l ? i : best), 0) : 0
+  // The notes follow their candle through zoom and pan, kept inside the plot, and hide once it scrolls away.
   const lowStyle = useAnimatedStyle(() => {
     const sl = slotSV.get()
     const x = pan.get() + (x0 + lowIndex * sl + sl / 2) * zoom.get()
-    return { opacity: x >= 0 && x <= right.get() ? 1 : 0, transform: [{ translateX: x - 60 }] }
+    const left = Math.min(Math.max(0, x - NOTE_W / 2), right.get() - NOTE_W)
+    return { opacity: x >= 0 && x <= right.get() ? 1 : 0, transform: [{ translateX: left }] }
+  })
+  // The recovery note sits over the hole the fall leaves, its right edge just before the first candle that got
+  // back to the final price: below the entry line, above the fall, clear of the candles on both sides.
+  const lastClose = n ? candles[n - 1]!.c : 0
+  const backIndex = n ? candles.findIndex((c, i) => i > lowIndex && c.h >= lastClose) : -1
+  const anchorIndex = backIndex > 0 ? backIndex : n - 1
+  const endStyle = useAnimatedStyle(() => {
+    const sl = slotSV.get()
+    const x = pan.get() + (x0 + anchorIndex * sl) * zoom.get() - 6
+    const left = Math.min(Math.max(0, x - NOTE_W), right.get() - NOTE_W)
+    return { opacity: x >= 0 && x <= right.get() + 1 ? 1 : 0, transform: [{ translateX: left }] }
   })
 
   if (n === 0) return null
@@ -243,8 +268,8 @@ export function WickChart({
   const min = Math.min(...lows, level ?? Infinity)
   const max = Math.max(...highs, entry ?? -Infinity)
   const pad = (max - min) * 0.08
-  // More room under the lowest point than over the highest, for the label under the low.
-  const lo = min - pad * 2.5
+  // More room under the lowest point than over the highest, for the two-line note under the low.
+  const lo = min - pad * 3.4
   const hi = max + pad
   const y = (p: number) => ((hi - p) / (hi - lo)) * height
 
@@ -255,6 +280,10 @@ export function WickChart({
   const lowest = candles[lowestIndex]!
   const last = candles[n - 1]!
   const current = candles[Math.max(0, shown - 1)]!
+  const touchedLevel = level !== undefined && lowest.l <= level
+  // Came back above the level after touching it: the case a cover settled at expiry would not pay.
+  const recovered = touchedLevel && level !== undefined && last.c > level && shown >= n
+  const noteTop = y(entry ?? max) + 8
   const ticks = niceTicks(lo, hi)
 
   // Axis tags, pushed apart when two prices sit close together. The price tag follows the drawn candles.
@@ -339,24 +368,39 @@ export function WickChart({
               ) : null}
 
               {shown > lowestIndex ? (
-                <Animated.Text
+                <Animated.View
                   entering={FadeIn.duration(250)}
-                  style={[
-                    T.axis,
-                    {
-                      color: C.text,
-                      fontWeight: '500',
-                      left: 0,
-                      position: 'absolute',
-                      textAlign: 'center',
-                      top: y(lowest.l) + 6,
-                      width: 120,
-                    },
-                    lowStyle,
-                  ]}
+                  pointerEvents="none"
+                  style={[{ left: 0, position: 'absolute', top: y(lowest.l) + 6, width: NOTE_W }, lowStyle]}
                 >
-                  {lowest.l.toFixed(2)} at {hhmm(lowest.t)}
-                </Animated.Text>
+                  <Text
+                    style={[
+                      T.axis,
+                      { color: touchedLevel ? C.liq : C.text, fontWeight: '600', textAlign: 'center' },
+                    ]}
+                  >
+                    {touchedLevel ? 'Touched ' : 'Low '}
+                    {lowest.l.toFixed(2)} at {hhmm(lowest.t)}
+                  </Text>
+                  {touchedLevel ? (
+                    <Text style={[T.axis, { color: C.violet, fontWeight: '700', textAlign: 'center' }]}>
+                      {payout ? `Mecha pays ${payout} mUSDC here` : 'Mecha pays here'}
+                    </Text>
+                  ) : null}
+                </Animated.View>
+              ) : null}
+
+              {recovered ? (
+                <Animated.View
+                  entering={FadeIn.duration(400)}
+                  pointerEvents="none"
+                  style={[{ left: 0, position: 'absolute', top: noteTop, width: NOTE_W }, endStyle]}
+                >
+                  <Text style={[T.axis, { color: C.text, fontWeight: '600', textAlign: 'right' }]}>
+                    Back to {last.c.toFixed(2)} by {hhmm(last.t)}
+                  </Text>
+                  <Text style={[T.axis, { color: C.steel, textAlign: 'right' }]}>The long was liquidated anyway</Text>
+                </Animated.View>
               ) : null}
 
               {h ? (
@@ -485,9 +529,45 @@ export function WickChart({
           : null}
         {ready ? <Text style={[T.axis, { color: C.steel, position: 'absolute', right: 12 }]}>UTC</Text> : null}
       </View>
-      <Text style={[T.label, { color: C.steel, paddingHorizontal: PAGE_X, paddingTop: 2 }]}>
-        Pinch to zoom. Hold to read a candle.
-      </Text>
+      <View
+        style={{
+          alignItems: 'center',
+          columnGap: 16,
+          flexDirection: 'row',
+          flexWrap: 'wrap',
+          paddingHorizontal: PAGE_X,
+          paddingTop: 2,
+          rowGap: 8,
+        }}
+      >
+        {onPlay ? (
+          <Pressable
+            accessibilityLabel="Play the move again"
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => {
+              resetZoom()
+              onPlay()
+            }}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              backgroundColor: C.glass,
+              borderColor: C.glassEdge,
+              borderRadius: 18,
+              borderWidth: 1,
+              flexDirection: 'row',
+              gap: 6,
+              minHeight: 36,
+              opacity: pressed ? 0.7 : 1,
+              paddingHorizontal: 14,
+            })}
+          >
+            <Ionicons color={C.violet} name="play" size={14} />
+            <Text style={[T.label, { color: C.violet, fontWeight: '700' }]}>Watch the drop</Text>
+          </Pressable>
+        ) : null}
+        <Text style={[T.label, { color: C.steel, flexShrink: 1 }]}>Pinch to zoom, hold to read a candle</Text>
+      </View>
     </View>
   )
 }

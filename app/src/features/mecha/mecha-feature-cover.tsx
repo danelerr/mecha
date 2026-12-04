@@ -51,21 +51,6 @@ function Step({ n, title }: { n: number; title: string }) {
   )
 }
 
-// Plays the 3 Dec move again on the chart.
-function PlayButton({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityLabel="Play the 3 Dec move again"
-      accessibilityRole="button"
-      hitSlop={6}
-      onPress={onPress}
-      style={({ pressed }) => [styles.round, { opacity: pressed ? 0.7 : 1 }]}
-    >
-      <Ionicons color={C.violet} name="play" size={18} />
-    </Pressable>
-  )
-}
-
 export function MechaFeatureCover() {
   const wallet = useMobileWallet()
   const { client } = useAppCluster()
@@ -97,8 +82,8 @@ export function MechaFeatureCover() {
   const effectiveHours = source === 'replay' ? 8 : hours
 
   const quote = useQuery({
-    queryKey: ['quote', distance?.toFixed(4), effectiveHours, payout],
-    queryFn: () => mechaApi.quote(distance!, effectiveHours, payout),
+    queryKey: ['quote', source, distance?.toFixed(4), effectiveHours, payout],
+    queryFn: () => mechaApi.quote(distance!, effectiveHours, payout, source === 'replay' ? 'replay' : 'live'),
     enabled: !!distance && distance > 0 && distance < 0.5,
   })
 
@@ -191,6 +176,10 @@ export function MechaFeatureCover() {
         <Text style={[T.strong, { color: C.text, marginTop: 6 }]}>
           {source === 'replay' ? 'SOL 10x long' : picked ? `SOL ${picked.side}` : 'Your Phoenix position'}
         </Text>
+        {/* Says which price this is, so the replay's entry is not read as today's price. */}
+        <Text style={[T.label, { color: C.steel }]}>
+          {source === 'replay' ? 'Replay of 3 Dec: entry at 07:00 UTC' : picked ? 'Entry price, from Phoenix' : ' '}
+        </Text>
         <SwapText style={[T.figure, { color: C.text }]} text={entry ? usd(entry) : '–'} />
         {entry && liquidation ? (
           <Text style={[T.body, { color: C.liq, fontVariant: ['tabular-nums'] }]}>
@@ -200,7 +189,7 @@ export function MechaFeatureCover() {
       </View>
 
       <Step n={1} title="Pick the position" />
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', paddingTop: 12 }}>
+      <View style={{ flexDirection: 'row', paddingTop: 12 }}>
         <Pills<Source>
           label="Position"
           onChange={(v) => {
@@ -213,7 +202,6 @@ export function MechaFeatureCover() {
           ]}
           value={source}
         />
-        {source === 'replay' ? <PlayButton onPress={() => setPlayKey((k) => k + 1)} /> : null}
       </View>
 
       {source === 'phoenix' ? (
@@ -283,7 +271,14 @@ export function MechaFeatureCover() {
 
       {chart.data && (source === 'replay' || picked) ? (
         <View style={{ paddingTop: 20 }}>
-          <WickChart candles={chart.data.candles} entry={entry} level={liquidation} playKey={playKey} />
+          <WickChart
+            candles={chart.data.candles}
+            entry={entry}
+            level={liquidation}
+            onPlay={source === 'replay' ? () => setPlayKey((k) => k + 1) : undefined}
+            payout={payout}
+            playKey={playKey}
+          />
         </View>
       ) : null}
 
@@ -305,6 +300,11 @@ export function MechaFeatureCover() {
       ) : null}
 
       <Step n={3} title={`Cover ${effectiveHours} hours`} />
+      {source === 'replay' ? (
+        <Text style={[T.row, { color: C.steel, paddingTop: 8 }]}>
+          In the replay, the 8 hours of 3 Dec play out in about 7 minutes.
+        </Text>
+      ) : null}
       {source === 'phoenix' ? (
         <View style={{ paddingTop: 12 }}>
           <Pills<number>
@@ -433,14 +433,4 @@ const styles = StyleSheet.create({
     width: 20,
   },
   radioDot: { backgroundColor: C.violet, borderRadius: 5, height: 10, width: 10 },
-  round: {
-    alignItems: 'center',
-    backgroundColor: C.glass,
-    borderColor: C.glassEdge,
-    borderRadius: 22,
-    borderWidth: 1,
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
 })
