@@ -7,11 +7,21 @@ ends.
 Built for the Solana Perps and Prediction Markets hackathon (December 2026). **Everything runs on devnet with
 test tokens.** Phoenix is only read, never traded.
 
+<p>
+  <img src="docs/screens/1-welcome.png" width="250" alt="Welcome screen: liquidated while you sleep">
+  <img src="docs/screens/2-cover.png" width="250" alt="Cover screen: the position and the 3 December chart">
+  <img src="docs/screens/4-covers.png" width="250" alt="My covers: a cover that touched the level and paid out">
+</p>
+
 ## The problem
 
 A 10x long on SOL is liquidated by a 7.7% drop. On 3 December 2026, starting at 07:00 UTC, SOL fell from
 67.74 to 62.35 (−7.96%) by 12:10 UTC and was back at 66.24 by 15:00 UTC. Anyone holding that long without
 watching the screen was liquidated, and the recovery came too late.
+
+It is not a one-off. Over the last year of SOLUSDT hourly candles (Binance, 4 December 2025 to 4 December 2026),
+SOL fell 7.7% inside a back-to-back 8-hour block 7 times out of 1,095, and all 7 times it closed the block back
+above that level. Run `npx tsx scripts/pitch-stats.ts` in `backend/` to reproduce it.
 
 The tools traders have today don't cover that case:
 - **A stop-loss** closes the position, and can fill below the liquidation price in a fast move.
@@ -35,7 +45,8 @@ Mecha pays on the **touch** during the window.
  4. Wallet signs the buy (the trader approves in the wallet)
                                                           keeper, every second:
                                                           · price within 1.5% of the level → house
-                                                            pulls its liquidity (stops selling)
+                                                            pulls its liquidity (stops selling),
+                                                            and 25 s before expiry it does too
                                                           · price ≤ level → records the touch and
                                                             its source
                                                           · after expiry → resolves YES or NO
@@ -52,11 +63,30 @@ in the wallet.
 keeper plays the recorded 3 December path over about seven minutes (Binance SOLUSDT 1-minute candles, in
 `backend/data/`). Replays are labelled as replays everywhere.
 
+## The app
+
+<p>
+  <img src="docs/screens/3-chart.png" width="250" alt="The chart with the crosshair on the 12:10 candle">
+  <img src="docs/screens/5-pay.png" width="250" alt="Steps 2 and 3: the payout and what you pay">
+</p>
+
+- **One screen, three steps.** Pick the position (the 3 December replay, or a Phoenix account by address),
+  choose what you get if it's hit (10, 20 or 50 mUSDC), and cover the next hours. The price reads as "you pay /
+  you get", with how it is set one tap away.
+- **A chart drawn on the GPU** with Skia. Pinch to zoom keeps the candle under your fingers in place; drag to
+  pan while zoomed; double tap to reset; hold for a crosshair with the candle's time and price. The replay
+  plays the wick and flashes when it crosses the level.
+- **My covers.** Each cover shows its state (covering, touched, paid out, expired), a sparkline with the level
+  and the touch, a time bar, where the touch price came from, and the Claim button.
+- **Glass.** The header blurs what scrolls under it (expo-blur), and the cards are painted with Skia.
+- A three-screen welcome explains the idea before the first cover.
+
 ## Pricing
 
 The price comes from data, not a model's assumptions (`backend/src/pricing.ts`):
 1. **Frequency:** how often SOL's low fell at least the distance to liquidation within the window. Every hourly
-   start of the last 365 days counts. For −7.7% in 8 h, it was 0.64% of windows.
+   start of the last 365 days counts. For −7.7% in 8 h, it was 62 of 8,753 windows (0.71%) over the year to
+   4 December 2026.
 2. **Current volatility:** the distance is scaled by recent (7-day) volatility against the year's. After the
    3 December wick that factor was 1.18, which raised the 8-hour probability to 1.5%.
 3. **Floor and margin:** a 1.5× margin and a 0.25% floor are added on top.
@@ -73,21 +103,33 @@ can't price this. The risk is in the jumps.
 |---|---|
 | pm-AMM refuses seeds under 1% | `initialize_market` fails under 100 bps (checked by simulation). The house seeds at 1% and buys NO down to the quote |
 | Depth per deposit | A deposit D seeded at 1% gives an effective liquidity of D / 2.33 (checked against an on-chain market). Pool liquidity of 10× the payout → ~1.4× markup; 50× → ~1.1× |
+| Reserves lag the liquidity | pm-AMM's liquidity shrinks with √(time to expiry), but the stored reserves are those of the last accrual; the next swap rescales them first. Quoting from the stored reserves overstated what a premium buys, and buys failed with `SlippageExceeded` by about 0.1%. The API now rescales them and quotes the pool as it will be a minute later, to leave time to approve: model 20.30 YES, chain 20.29 (`scripts/probe-slippage.ts`) |
+| A quick approval failed | The wallet sends the transaction, and RPC `sendTransaction` simulates it at "finalized" unless told otherwise. A buy built on a "confirmed" blockhash and approved within ~15 seconds failed in fakewallet with "Blockhash not found". The API now uses a finalized blockhash, which still leaves about 45 seconds to approve; the buy above was approved within two seconds |
+| A replay tick can step over the wick | In a replay a minute lasts under a second, so sampling the price at each check recorded the touch at 62.50 instead of 62.35. The keeper now takes the lowest candle played since its previous check |
 | The house's result | In a test where the price touched, the house lost the payout minus the premium, plus about 0.2 mUSDC in fees |
 
 ## Evidence (devnet)
 
-The full cycle, driven from the app on an Android emulator with Solana Mobile's fakewallet, replaying the
-3 December wick:
-- [Buy](https://explorer.solana.com/tx/4Y2wzyw91Hdn9YcR4eTpSGqdELZFRh5FFbGi6zYfKAYtjVckA7nbZXZvQ1upTbQkLrVJy9faXxGNBXirrrm63bX?cluster=devnet)
-  of 20 mUSDC of cover for 0.59 mUSDC.
-- [House stops selling](https://explorer.solana.com/tx/5jvDJAPcacUXRNywfQzNK9sTv5wUWaMQxVjuJS5xir9XRNam45WZ3vPTeRciY1fcTgxqRQDKcgC3B7pBB16VXfKA?cluster=devnet).
+**It touches, and it pays.** The full cycle, driven from the app on an Android emulator with Solana Mobile's
+fakewallet, replaying the 3 December wick (4 December 2026):
+- [Buy](https://explorer.solana.com/tx/5heEuaMRLhukXiz6ffuxKx2ZUxksFknyhSpDJFSdps5Kk3HUkcxetiyQXwrGBakU7VScUhkpNx1jkgv4k58Mw6tv?cluster=devnet)
+  of 20 mUSDC of cover for 0.66 mUSDC.
+- [House stops selling](https://explorer.solana.com/tx/62pTAh1NCgE4EXNo1a4TvAoyMC1R4gAfGiAMzc7PX5JKXgtEF9cWmVZRwrguAnpLpge2t3FgwET2rG85jfKgcU7w?cluster=devnet)
+  at 63.36, 1.3% above the level.
 - **Touch** recorded at 62.35, from the 12:10 UTC candle of the replay.
-- [Resolution YES](https://explorer.solana.com/tx/kTum2FjGmHq27ZFkhfu5WqQcA6K5iYiTHkckQMdbZ1k6xhnn4TrLqAYJVm6vPbdps3Ub9vUxrm3rY4UJKqDhv7x?cluster=devnet).
-- [Claim](https://explorer.solana.com/tx/3NijAQCL9JueUxnn5k9Zi84QJDDC2PcMPPf75t8t5r7TXaB3gWT4SN9F2f4uakmevo3LMw5ukvPBb7H7tP688WZL?cluster=devnet)
-  signed in the wallet from the app.
+- [Resolution YES](https://explorer.solana.com/tx/nKygbSNdhnba8wTiXU6i66nd2GKJqmDeojnUGHQPKn9Nzr22H4XDaF6iw5Kda1j59WxDQiP945uvLLRuxJNGchB?cluster=devnet).
+- [Claim](https://explorer.solana.com/tx/eCK3QcqE9jD45jcuaTWrjZ8L5fThpekmeNtqyMXSeUVUU9TGzeKnCkgKkuhonspMQp7sofA7Hu8RAevjXUdFPKH?cluster=devnet)
+  signed in the wallet from the app: 20.22 mUSDC received.
 
-More results are in [`docs/GATE-2026-12-03.md`](docs/GATE-2026-12-03.md) and `backend/results/`.
+**It doesn't touch, and the house keeps the premium.** A live cover for one hour, its level 15% under the SOL
+mark from Phoenix (4 December 2026):
+- [Buy](https://explorer.solana.com/tx/2s4aSmEossLHMowzLCwLugqNDKLsp8aydpqaxxrfgeaEycaSuQVNohMAQq4AjnyjYDPsS5webNE9y4eLdUBrZqKY?cluster=devnet)
+  of 20 mUSDC of cover under 54.97 for 0.07 mUSDC. The lowest mark in the hour was 64.07.
+- [Resolution NO](https://explorer.solana.com/tx/34jgB5BWFTtc4kRqB4fVe2mypRKbiBzescSGSptTSFGVPRLcBQni8Mh3QuKArnnQY4smk7xna4ks1EMqLXwkQASK?cluster=devnet)
+  after expiry, and the [house redeems its side](https://explorer.solana.com/tx/2x6zpZozZWitvZFkstdraYKafVHCgcM7eQB7SA3efLKZonSdUda7ki8HdfUveFByojrtFYCmU4W4svbRhbyhfotD?cluster=devnet).
+
+Every run, including the first full cycle on 3 December and the scripted ones, is in
+[`docs/EVIDENCE.md`](docs/EVIDENCE.md). The gate checks are in [`docs/GATE-2026-12-03.md`](docs/GATE-2026-12-03.md).
 
 ## Limits
 
@@ -114,12 +156,21 @@ cd backend && npm install
 MECHA_HOUSE_KEYPAIR=/path/to/devnet-only-keypair.json npm run serve   # API + keeper on :8787
 ```
 
+Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
+- `e2e-replay.ts`: buys a replay cover with a test keypair (`MECHA_TRADER_KEYPAIR`), waits for the touch and
+  the resolution, and claims.
+- `e2e-live-no-touch.ts`: buys a live cover 15% under the SOL mark for an hour and waits for the NO resolution.
+- `pitch-stats.ts`: the figures in "The problem".
+- `balances.ts [address …]`: devnet SOL and mUSDC.
+
 **App** (Expo, Android only, since Mobile Wallet Adapter has no iOS support):
-1. Make a development build: `npx expo run:android`. On Windows, see
-   [`app/BUILDING-WINDOWS.md`](app/BUILDING-WINDOWS.md).
-2. Connect the API with `adb reverse tcp:8787 tcp:8787`.
+1. Make a development build: `npx expo run:android`. For one APK that runs on both a phone and the x86_64
+   emulator: `cd android && ./gradlew assembleDebug -PreactNativeArchitectures=arm64-v8a,x86_64`. On Windows,
+   see [`app/BUILDING-WINDOWS.md`](app/BUILDING-WINDOWS.md).
+2. Start Metro (`npx expo start --dev-client`) and connect the phone to Metro and the API:
+   `adb reverse tcp:8081 tcp:8081` and `adb reverse tcp:8787 tcp:8787`.
 3. Install an MWA wallet set to devnet (Solflare, or `npx solana-mobile device install fakewallet`).
-4. In the app, tap "Get devnet test funds".
+4. In the app, tap "Need test tokens? Get them free".
 
 ## What was built when
 
