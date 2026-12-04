@@ -25,9 +25,10 @@ above that level. Run `npx tsx scripts/pitch-stats.ts` in `backend/` to reproduc
 
 The tools traders have today don't cover that case:
 - **A stop-loss** closes the position, and can fill below the liquidation price in a fast move.
-- **An exchange's option-based protection** settles on the price at expiry. If the price recovers before
-  expiry, as it did on 3 December, it pays nothing. See
-  [Bybit's Perp Protect](https://www.bybit.com/en/help-center/article/Introduction-to-Perpetual-Protect).
+- **An exchange's option-based protection** settles on the price at expiry (for
+  [Bybit's Perp Protect](https://www.bybit.com/en/help-center/article/Perp-Protect), the average index over the
+  30 minutes before it). If the price recovers before expiry, as it did on 3 December, it pays nothing, even
+  when the position was liquidated on the way down; Bybit's own Example 2 walks through that case.
 
 Mecha pays on the **touch** during the window.
 
