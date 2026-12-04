@@ -1,7 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import {
+  BlurMask,
+  Canvas,
+  LinearGradient as SkLinearGradient,
+  Oval,
+  RoundedRect,
+  vec,
+} from '@shopify/react-native-skia'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { BlurTargetView, BlurView } from 'expo-blur'
 import { type Href, useRouter } from 'expo-router'
-import { type PropsWithChildren, useEffect, useRef, useState } from 'react'
+import { type ComponentRef, type PropsWithChildren, useEffect, useRef, useState } from 'react'
 import { Linking, Pressable, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native'
 import { ScrollView } from 'react-native-gesture-handler'
 import Animated, {
@@ -13,7 +22,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
+import Svg, { Defs, Path, RadialGradient, Rect, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg'
 
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
@@ -99,17 +108,35 @@ export function Backdrop() {
   )
 }
 
-// A page: the lavender field, a top row with the wallet, and scrolling content.
+// A page: the lavender field and scrolling content, under a floating header of real frosted glass that
+// blurs the page as it scrolls beneath (expo-blur on Android 12 and up; older phones get the tint alone).
 export function Screen({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { account } = useMobileWallet()
   const short = account ? ellipsify(account.address, 4) : null
+  const target = useRef<ComponentRef<typeof View>>(null)
+  const [headerHeight, setHeaderHeight] = useState(insets.top + 72)
 
   return (
     <View style={{ backgroundColor: C.bg, flex: 1 }}>
-      <Backdrop />
-      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+      <BlurTargetView ref={target} style={StyleSheet.absoluteFill}>
+        <Backdrop />
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: PAGE_X, paddingTop: headerHeight + 4 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </ScrollView>
+      </BlurTargetView>
+      <BlurView
+        blurMethod="dimezisBlurViewSdk31Plus"
+        blurTarget={target}
+        intensity={50}
+        onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
+        style={[styles.topBar, { paddingTop: insets.top + 8 }]}
+        tint="light"
+      >
         {account ? (
           <Pressable
             accessibilityHint="Opens your wallet"
@@ -139,20 +166,73 @@ export function Screen({ children }: PropsWithChildren) {
           </Text>
         )}
         <Text style={[T.title, { color: C.text }]}>{account ? 'Mecha' : 'Devnet'}</Text>
-      </View>
-      <ScrollView
-        contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: PAGE_X }}
-        keyboardShouldPersistTaps="handled"
-      >
-        {children}
-      </ScrollView>
+      </BlurView>
     </View>
   )
 }
 
-// A frosted card.
+// Liquid glass, painted with Skia: a translucent body, a soft pool of light near the top-left, a violet
+// tint where the glass is thickest at the bottom, and a double rim that is bright on the top-left and
+// bottom-right edges and nearly clear on the sides.
+function GlassPaint({ h, w }: { h: number; w: number }) {
+  const r = RADIUS
+  return (
+    <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <RoundedRect height={h} r={r} width={w} x={0} y={0}>
+        <SkLinearGradient
+          colors={['rgba(255, 255, 255, 0.80)', 'rgba(255, 255, 255, 0.50)']}
+          end={vec(w * 0.4, h)}
+          start={vec(0, 0)}
+        />
+      </RoundedRect>
+      <Oval color="rgba(255, 255, 255, 0.6)" height={h * 0.8} width={w * 0.7} x={-w * 0.12} y={-h * 0.4}>
+        <BlurMask blur={26} style="normal" />
+      </Oval>
+      <RoundedRect height={h * 0.45} r={r} width={w} x={0} y={h * 0.55}>
+        <SkLinearGradient
+          colors={['rgba(136, 99, 228, 0)', 'rgba(136, 99, 228, 0.08)']}
+          end={vec(0, h)}
+          start={vec(0, h * 0.55)}
+        />
+      </RoundedRect>
+      <RoundedRect height={h - 1.5} r={r - 0.75} strokeWidth={1.5} style="stroke" width={w - 1.5} x={0.75} y={0.75}>
+        <SkLinearGradient
+          colors={[
+            'rgba(255, 255, 255, 1)',
+            'rgba(255, 255, 255, 0.35)',
+            'rgba(255, 255, 255, 0.2)',
+            'rgba(255, 255, 255, 0.95)',
+          ]}
+          end={vec(w, h)}
+          positions={[0, 0.3, 0.7, 1]}
+          start={vec(0, 0)}
+        />
+      </RoundedRect>
+      <RoundedRect height={h - 6} r={r - 3} strokeWidth={1} style="stroke" width={w - 6} x={3} y={3}>
+        <SkLinearGradient
+          colors={['rgba(255, 255, 255, 0.7)', 'rgba(255, 255, 255, 0)']}
+          end={vec(0, h * 0.6)}
+          start={vec(0, 0)}
+        />
+      </RoundedRect>
+    </Canvas>
+  )
+}
+
 export function Glass({ children, style }: PropsWithChildren<{ style?: ViewStyle }>) {
-  return <View style={[styles.glass, style]}>{children}</View>
+  const [size, setSize] = useState({ h: 0, w: 0 })
+  return (
+    <View
+      onLayout={(e) => {
+        const { height, width } = e.nativeEvent.layout
+        setSize((prev) => (prev.w === width && prev.h === height ? prev : { h: height, w: width }))
+      }}
+      style={[styles.glass, style]}
+    >
+      {size.w > 0 ? <GlassPaint h={size.h} w={size.w} /> : null}
+      {children}
+    </View>
+  )
 }
 
 // A thin divider inside a card.
@@ -188,6 +268,7 @@ export function ActionButton({
 }) {
   const press = usePressScale(disabled)
   const fill = secondary ? C.glass : disabled ? 'rgba(108, 71, 214, 0.35)' : C.violet
+  const rim = secondary ? C.glassEdge : 'rgba(255, 255, 255, 0.35)'
   const ink = secondary ? C.steel : C.white
   return (
     <Pressable
@@ -204,12 +285,24 @@ export function ActionButton({
           styles.button,
           {
             backgroundColor: fill,
-            borderColor: secondary ? C.glassEdge : fill,
+            borderColor: rim,
             opacity: disabled && secondary ? 0.6 : 1,
           },
           press.style,
         ]}
       >
+        {secondary ? null : (
+          // The light along the top of a glass button, fading out by the middle.
+          <Svg pointerEvents="none" preserveAspectRatio="none" style={StyleSheet.absoluteFill} viewBox="0 0 100 100">
+            <Defs>
+              <SvgLinearGradient id="gloss" x1="0" x2="0" y1="0" y2="1">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.34" />
+                <Stop offset="0.6" stopColor="#FFFFFF" stopOpacity="0" />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect fill="url(#gloss)" height="100" width="100" />
+          </Svg>
+        )}
         <SwapText style={[T.strong, { color: ink, textAlign: 'center' }]} text={label} />
       </Animated.View>
     </Pressable>
@@ -421,6 +514,7 @@ const styles = StyleSheet.create({
   button: {
     alignItems: 'center',
     borderRadius: 24,
+    overflow: 'hidden',
     borderWidth: 1,
     justifyContent: 'center',
     minHeight: 52,
@@ -442,10 +536,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   glass: {
-    backgroundColor: C.glass,
-    borderColor: C.glassEdge,
     borderRadius: RADIUS,
-    borderWidth: 1,
     overflow: 'hidden',
     padding: 16,
   },
@@ -458,9 +549,15 @@ const styles = StyleSheet.create({
   },
   topBar: {
     alignItems: 'center',
+    borderBottomColor: 'rgba(255, 255, 255, 0.9)',
+    borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
+    left: 0,
     paddingBottom: 12,
     paddingHorizontal: PAGE_X,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
 })

@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import Animated, {
   Easing,
   FadeIn,
-  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSequence,
@@ -13,13 +11,15 @@ import Animated, {
 } from 'react-native-reanimated'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
+import { ChartCanvas } from '@/features/mecha/ui/chart-canvas'
 import { C, PAGE_X, T } from '@/features/mecha/ui/instrument'
 import { usd } from '@/features/mecha/ui/mecha-ui'
 
 // A position chart, edge to edge: candles, a price axis on the right, the entry as a dashed line, the
 // liquidation level as a red line over a red wash, and tags on the axis for entry, last price and liquidation.
-// Falling candles are solid white and rising ones hollow, so the fall carries the weight; the candle that
-// crossed the level is red.
+// Falling candles are solid and rising ones hollow, so the fall carries the weight; the candle that crossed
+// the level is red and glows. The drawing itself is on the GPU (chart-canvas.tsx); this file lays out the
+// labels, tags and crosshair above it.
 //
 // Motion: on first view (and whenever `playKey` changes) the candles are drawn one by one, the last-price tag
 // riding along, and the wash flashes as the move crosses the level. Holding a finger on the chart shows a
@@ -27,7 +27,6 @@ import { usd } from '@/features/mecha/ui/mecha-ui'
 
 const AXIS = 64
 const TAG_H = 20
-const DASH = 10
 const PLAY_MS = 2400
 const hhmm = (t: number) => new Date(t).toISOString().slice(11, 16)
 
@@ -92,7 +91,6 @@ export function WickChart({
       )
     }
   }, [crossed, reduced, flash])
-  const flashStyle = useAnimatedStyle(() => ({ opacity: flash.get() }))
 
   // The gesture reads the latest geometry through a ref, since it outlives a render.
   const x0 = PAGE_X / 2
@@ -168,9 +166,30 @@ export function WickChart({
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height, position: 'relative' }}>
           {ready ? (
             <>
+              <ChartCanvas
+                bodyWidth={bodyW}
+                candles={candles.slice(0, shown).map((c, i) => ({
+                  bodyHeight: Math.abs(y(c.o) - y(c.c)),
+                  bodyTop: y(Math.max(c.o, c.c)),
+                  high: y(c.h),
+                  low: y(c.l),
+                  touch: i === touchIndex,
+                  up: c.c >= c.o,
+                  x: cx(i),
+                }))}
+                closes={candles.slice(0, shown).map((c, i) => ({ x: cx(i), y: y(c.c) }))}
+                entryY={entry !== undefined ? y(entry) : undefined}
+                flash={flash}
+                grid={ticks.values.map(y)}
+                height={height}
+                last={shown > 0 ? { x: cx(shown - 1), y: y(current.c) } : undefined}
+                levelY={level !== undefined ? y(level) : undefined}
+                plotRight={width - AXIS}
+                touchPoint={crossed && level !== undefined ? { x: cx(touchIndex), y: y(level) } : undefined}
+                width={width}
+              />
               {ticks.values.map((v) => (
                 <View key={`g${v}`} style={{ left: 0, position: 'absolute', right: 0, top: y(v) }}>
-                  <View style={{ backgroundColor: C.rule, height: 1, marginRight: AXIS }} />
                   {tickClear(v) ? (
                     <Text style={[T.axis, { color: C.steel, position: 'absolute', right: 12, top: -8 }]}>
                       {v.toFixed(ticks.digits)}
@@ -181,118 +200,10 @@ export function WickChart({
 
               {level !== undefined ? (
                 <>
-                  <View
-                    style={{
-                      backgroundColor: C.liqWash,
-                      bottom: 0,
-                      left: 0,
-                      position: 'absolute',
-                      right: AXIS,
-                      top: y(level),
-                    }}
-                  />
-                  <Animated.View
-                    pointerEvents="none"
-                    style={[
-                      {
-                        backgroundColor: C.liqFlash,
-                        bottom: 0,
-                        left: 0,
-                        position: 'absolute',
-                        right: AXIS,
-                        top: y(level),
-                      },
-                      flashStyle,
-                    ]}
-                  />
                   <Text style={[T.axis, { color: C.liq, left: PAGE_X, position: 'absolute', top: y(level) - 20 }]}>
                     Liquidation
                   </Text>
                 </>
-              ) : null}
-
-              {shown > 1 ? (
-                <Svg
-                  height={height}
-                  pointerEvents="none"
-                  style={{ left: 0, position: 'absolute', top: 0 }}
-                  width={width}
-                >
-                  <Defs>
-                    <LinearGradient id="area" x1="0" x2="0" y1="0" y2="1">
-                      <Stop offset="0" stopColor={C.chart} stopOpacity="0.32" />
-                      <Stop offset="1" stopColor={C.chart} stopOpacity="0" />
-                    </LinearGradient>
-                  </Defs>
-                  <Path
-                    d={`M${cx(0)} ${y(candles[0]!.c)} ${candles
-                      .slice(1, shown)
-                      .map((c, i) => `L${cx(i + 1)} ${y(c.c)}`)
-                      .join(' ')} L${cx(shown - 1)} ${height} L${cx(0)} ${height} Z`}
-                    fill="url(#area)"
-                  />
-                </Svg>
-              ) : null}
-
-              {candles.slice(0, shown).map((c, i) => {
-                const isTouch = i === touchIndex
-                const up = c.c >= c.o
-                const color = isTouch ? C.liq : C.chart
-                return (
-                  <View key={c.t}>
-                    <View
-                      style={{
-                        backgroundColor: color,
-                        height: Math.max(1, y(c.l) - y(c.h)),
-                        left: cx(i) - 0.75,
-                        position: 'absolute',
-                        top: y(c.h),
-                        width: 1.5,
-                      }}
-                    />
-                    <View
-                      style={{
-                        backgroundColor: up && !isTouch ? 'rgba(255, 255, 255, 0.75)' : color,
-                        borderColor: color,
-                        borderWidth: 1,
-                        height: Math.max(1.5, Math.abs(y(c.o) - y(c.c))),
-                        left: cx(i) - bodyW / 2,
-                        position: 'absolute',
-                        top: y(Math.max(c.o, c.c)),
-                        width: bodyW,
-                      }}
-                    />
-                  </View>
-                )
-              })}
-
-              {entry !== undefined
-                ? // Drawn as dashes: Android does not render a one-sided dashed border.
-                  Array.from({ length: Math.floor((width - AXIS) / DASH) }, (_, i) => (
-                    <View
-                      key={`e${i}`}
-                      style={{
-                        backgroundColor: C.steel,
-                        height: 1.5,
-                        left: i * DASH,
-                        position: 'absolute',
-                        top: y(entry) - 0.75,
-                        width: DASH / 2,
-                      }}
-                    />
-                  ))
-                : null}
-              {level !== undefined ? (
-                <View
-                  style={{
-                    backgroundColor: C.liq,
-                    height: 1.5,
-                    left: 0,
-                    position: 'absolute',
-                    right: AXIS,
-                    top: y(level) - 0.75,
-                  }}
-                />
               ) : null}
 
               {shown > lowestIndex ? (

@@ -212,21 +212,23 @@ export function MechaFeatureCovers() {
 
   return (
     <Screen>
-      {/* The total, laid out like the design's portfolio card. */}
-      <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 24 }}>
-        <View style={{ gap: 4 }}>
-          <Text style={[T.body, { color: C.steel }]}>Paid out</Text>
-          <Text style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]}>{paidOut.toFixed(2)}</Text>
-          <Text style={[T.label, { color: C.steel }]}>mUSDC, devnet</Text>
-        </View>
-        <View style={{ alignItems: 'flex-end', gap: 6 }}>
-          <Text style={[T.body, { color: C.steel }]}>Cost</Text>
-          {list.length ? (
-            <Chip tone={net >= 0 ? 'up' : 'liq'}>{`Net ${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}</Chip>
-          ) : null}
-          <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>{cost.toFixed(2)}</Text>
-        </View>
-      </Glass>
+      {/* The total, laid out like the design's portfolio card, once there is something to total. */}
+      {list.length ? (
+        <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 24 }}>
+          <View style={{ gap: 4 }}>
+            <Text style={[T.body, { color: C.steel }]}>Paid out</Text>
+            <Text style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]}>{paidOut.toFixed(2)}</Text>
+            <Text style={[T.label, { color: C.steel }]}>mUSDC, devnet</Text>
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 6 }}>
+            <Text style={[T.body, { color: C.steel }]}>Cost</Text>
+            {list.length ? (
+              <Chip tone={net >= 0 ? 'up' : 'liq'}>{`Net ${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}</Chip>
+            ) : null}
+            <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>{cost.toFixed(2)}</Text>
+          </View>
+        </Glass>
+      ) : null}
 
       <View
         style={{

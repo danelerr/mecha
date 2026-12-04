@@ -12,9 +12,11 @@ Three Windows-specific problems block the first debug build. Each one has a fix 
    sdkmanager --install "cmake;3.31.6"
    ```
 
-   Then point `android/local.properties` at it (prebuild regenerates this file):
+   Then point `android/local.properties` at it. `expo prebuild` deletes this file, so write it again after
+   every prebuild, with `sdk.dir` and `cmake.dir`:
 
    ```properties
+   sdk.dir=C\:\Users\<you>\AppData\Local\Android\Sdk
    cmake.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk\\cmake\\3.31.6
    ```
 

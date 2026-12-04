@@ -7,6 +7,7 @@ import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { MechaOnboarding, useOnboarding } from '@/features/mecha/mecha-onboarding'
 import { C, MOTION, T } from '@/features/mecha/ui/instrument'
 
 // Two destinations. Wallet, settings and tools stay reachable as routes (the wallet from the top row) but
@@ -19,6 +20,16 @@ const TABS: Record<string, { label: string; icon: 'shield-checkmark' | 'albums' 
 export default function Layout() {
   return (
     <AppProviders>
+      <Root />
+    </AppProviders>
+  )
+}
+
+// The tabs, with the first-run story over them until it is finished or skipped.
+function Root() {
+  const { finish, seen } = useOnboarding()
+  return (
+    <>
       <Tabs
         screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg }, tabBarHideOnKeyboard: true }}
         tabBar={(props) => <MechaTabBar {...props} />}
@@ -30,7 +41,8 @@ export default function Layout() {
         <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
         <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
       </Tabs>
-    </AppProviders>
+      {seen ? null : <MechaOnboarding onDone={finish} />}
+    </>
   )
 }
 
