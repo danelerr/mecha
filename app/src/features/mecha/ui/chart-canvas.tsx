@@ -2,11 +2,12 @@ import {
   Canvas,
   Circle,
   DashPathEffect,
+  Group,
   Line,
   LinearGradient,
   Path,
   Rect,
-  RoundedRect,
+  rect,
   Shadow,
   Skia,
   vec,
@@ -27,6 +28,10 @@ import { C } from '@/features/mecha/ui/instrument'
 // The chart's drawing layer, on the GPU through Skia. Labels, tags and the crosshair stay in React Native
 // above it. Motion: a halo breathes on the last price, and a ring spreads from the level when the move
 // crosses it. Under reduce motion both hold still.
+//
+// Zoom: `zoom` and `pan` are shared values set by the chart's gestures. The candles are rebuilt as three
+// paths on the UI thread for each frame of a pinch (positions spread out, bodies widen up to the slot),
+// the area under the closes is stretched with a transform, and everything that moves is clipped to the plot.
 
 export type CandleGeo = {
   x: number
@@ -75,9 +80,12 @@ export function ChartCanvas({
   height,
   last,
   levelY,
+  pan,
   plotRight,
+  slot,
   touchPoint,
   width,
+  zoom,
 }: {
   bodyWidth: number
   candles: CandleGeo[]
@@ -88,9 +96,12 @@ export function ChartCanvas({
   height: number
   last?: { x: number; y: number }
   levelY?: number
+  pan: SharedValue<number>
   plotRight: number
+  slot: number
   touchPoint?: { x: number; y: number }
   width: number
+  zoom: SharedValue<number>
 }) {
   const reduced = useReducedMotion()
   const paths = useMemo(() => smoothPaths(closes, height), [closes, height])
@@ -112,6 +123,52 @@ export function ChartCanvas({
   const rippleR = useDerivedValue(() => 6 + 34 * ripple.get())
   const rippleO = useDerivedValue(() => 0.7 * (1 - ripple.get()))
 
+  // Candles as three paths (wicks, solid bodies, hollow bodies) plus the touch candle, rebuilt per frame.
+  const bodyAt = () => {
+    'worklet'
+    return Math.min(bodyWidth * zoom.get(), slot * zoom.get() * 0.7)
+  }
+  const wicks = useDerivedValue(() => {
+    const z = zoom.get()
+    const p = pan.get()
+    const b = Skia.PathBuilder.Make()
+    for (const c of candles) {
+      if (!c.touch) b.addRect(Skia.XYWHRect(p + c.x * z - 0.75, c.high, 1.5, Math.max(1, c.low - c.high)))
+    }
+    return b.detach()
+  })
+  const bodies = (hollow: boolean) => {
+    'worklet'
+    const z = zoom.get()
+    const p = pan.get()
+    const bw = bodyAt()
+    const b = Skia.PathBuilder.Make()
+    for (const c of candles) {
+      if (c.touch || c.up !== hollow) continue
+      b.addRRect(Skia.RRectXY(Skia.XYWHRect(p + c.x * z - bw / 2, c.bodyTop, bw, Math.max(2, c.bodyHeight)), 1.5, 1.5))
+    }
+    return b.detach()
+  }
+  const solid = useDerivedValue(() => bodies(false))
+  const hollow = useDerivedValue(() => bodies(true))
+  const touchCandle = candles.find((c) => c.touch)
+  const touchPath = useDerivedValue(() => {
+    const b = Skia.PathBuilder.Make()
+    if (touchCandle) {
+      const x = pan.get() + touchCandle.x * zoom.get()
+      const bw = bodyAt()
+      b.addRect(Skia.XYWHRect(x - 0.75, touchCandle.high, 1.5, Math.max(1, touchCandle.low - touchCandle.high)))
+      b.addRRect(
+        Skia.RRectXY(Skia.XYWHRect(x - bw / 2, touchCandle.bodyTop, bw, Math.max(2, touchCandle.bodyHeight)), 1.5, 1.5),
+      )
+    }
+    return b.detach()
+  })
+  const stretch = useDerivedValue(() => [{ translateX: pan.get() }, { scaleX: zoom.get() }])
+  const lastX = useDerivedValue(() => pan.get() + (last?.x ?? 0) * zoom.get())
+  const touchX = useDerivedValue(() => pan.get() + (touchPoint?.x ?? 0) * zoom.get())
+  const plot = rect(0, 0, plotRight, height)
+
   return (
     <Canvas pointerEvents="none" style={{ height, left: 0, position: 'absolute', top: 0, width }}>
       {grid.map((gy) => (
@@ -127,47 +184,26 @@ export function ChartCanvas({
         </>
       ) : null}
 
-      {paths ? (
-        <>
-          <Path path={paths.area}>
-            <LinearGradient
-              colors={['rgba(136, 99, 228, 0.34)', 'rgba(136, 99, 228, 0)']}
-              end={vec(0, height)}
-              start={vec(0, 0)}
-            />
-          </Path>
-          <Path color="rgba(136, 99, 228, 0.45)" path={paths.line} strokeWidth={1.5} style="stroke" />
-        </>
-      ) : null}
-
-      {candles.map((c) => {
-        const color = c.touch ? C.liq : C.chart
-        return (
-          <Rect key={c.x} color={color} height={Math.max(1, c.low - c.high)} width={1.5} x={c.x - 0.75} y={c.high} />
-        )
-      })}
-      {candles.map((c) => {
-        const color = c.touch ? C.liq : C.chart
-        const body = {
-          height: Math.max(2, c.bodyHeight),
-          r: 1.5,
-          width: bodyWidth,
-          x: c.x - bodyWidth / 2,
-          y: c.bodyTop,
-        }
-        if (c.touch) {
-          return (
-            <RoundedRect key={`b${c.x}`} color={color} {...body}>
-              <Shadow blur={8} color="rgba(196, 37, 37, 0.7)" dx={0} dy={0} />
-            </RoundedRect>
-          )
-        }
-        return c.up ? (
-          <RoundedRect key={`b${c.x}`} color={color} {...body} strokeWidth={1.2} style="stroke" />
-        ) : (
-          <RoundedRect key={`b${c.x}`} color={color} {...body} />
-        )
-      })}
+      <Group clip={plot}>
+        {paths ? (
+          <Group transform={stretch}>
+            <Path path={paths.area}>
+              <LinearGradient
+                colors={['rgba(136, 99, 228, 0.34)', 'rgba(136, 99, 228, 0)']}
+                end={vec(0, height)}
+                start={vec(0, 0)}
+              />
+            </Path>
+            <Path color="rgba(136, 99, 228, 0.45)" path={paths.line} strokeWidth={1.5} style="stroke" />
+          </Group>
+        ) : null}
+        <Path color={C.chart} path={wicks} />
+        <Path color={C.chart} path={solid} />
+        <Path color={C.chart} path={hollow} strokeWidth={1.2} style="stroke" />
+        <Path color={C.liq} path={touchPath}>
+          <Shadow blur={8} color="rgba(196, 37, 37, 0.7)" dx={0} dy={0} />
+        </Path>
+      </Group>
 
       {entryY !== undefined ? (
         <Line color={C.steel} p1={vec(0, entryY)} p2={vec(plotRight, entryY)} strokeWidth={1.5}>
@@ -181,7 +217,7 @@ export function ChartCanvas({
       {touchPoint ? (
         <Circle
           color={C.liq}
-          cx={touchPoint.x}
+          cx={touchX}
           cy={touchPoint.y}
           opacity={rippleO}
           r={rippleR}
@@ -192,9 +228,9 @@ export function ChartCanvas({
 
       {last ? (
         <>
-          <Circle color={C.violet} cx={last.x} cy={last.y} opacity={haloO} r={haloR} />
-          <Circle color={C.violet} cx={last.x} cy={last.y} r={4} />
-          <Circle color={C.white} cx={last.x} cy={last.y} r={1.6} />
+          <Circle color={C.violet} cx={lastX} cy={last.y} opacity={haloO} r={haloR} />
+          <Circle color={C.violet} cx={lastX} cy={last.y} r={4} />
+          <Circle color={C.white} cx={lastX} cy={last.y} r={1.6} />
         </>
       ) : null}
     </Canvas>

@@ -1,18 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { Text, View } from 'react-native'
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import { Pressable, Text, View } from 'react-native'
+import {
+  GestureDetector,
+  useCompetingGestures,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler'
 import Animated, {
   Easing,
   FadeIn,
+  FadeOut,
+  type SharedValue,
+  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
 import { ChartCanvas } from '@/features/mecha/ui/chart-canvas'
-import { C, PAGE_X, T } from '@/features/mecha/ui/instrument'
+import { C, MOTION, PAGE_X, T } from '@/features/mecha/ui/instrument'
 import { usd } from '@/features/mecha/ui/mecha-ui'
 
 // A position chart, edge to edge: candles, a price axis on the right, the entry as a dashed line, the
@@ -24,10 +35,47 @@ import { usd } from '@/features/mecha/ui/mecha-ui'
 // Motion: on first view (and whenever `playKey` changes) the candles are drawn one by one, the last-price tag
 // riding along, and the wash flashes as the move crosses the level. Holding a finger on the chart shows a
 // crosshair with that candle's time and close. Under reduce motion the chart is drawn whole and nothing flashes.
+//
+// Zoom: pinch to zoom in on time, around the fingers; drag sideways to move while zoomed; double tap to see the
+// whole move again. The zoom runs on the UI thread (Reanimated shared values read by the Skia layer and the
+// time labels), so it follows the fingers without going through React.
 
 const AXIS = 64
 const TAG_H = 20
 const PLAY_MS = 2400
+const MAX_ZOOM = 5
+
+// Keeps the zoomed content covering the plot: no empty space at either end.
+function clampPan(p: number, z: number, right: number) {
+  'worklet'
+  return Math.min(0, Math.max(right - right * z, p))
+}
+
+// A time label that moves with the zoom. Labels marked fine appear only once zoomed in enough to fit them.
+function TimeLabel({
+  fine,
+  pan,
+  right,
+  text,
+  x,
+  zoom,
+}: {
+  fine: boolean
+  pan: SharedValue<number>
+  right: number
+  text: string
+  x: number
+  zoom: SharedValue<number>
+}) {
+  const style = useAnimatedStyle(() => {
+    const left = pan.get() + x * zoom.get()
+    const fits = !fine || zoom.get() >= 1.8
+    return { opacity: fits && left >= 0 && left <= right - 36 ? 1 : 0, transform: [{ translateX: left }] }
+  })
+  return (
+    <Animated.Text style={[T.axis, { color: C.steel, left: -1, position: 'absolute' }, style]}>{text}</Animated.Text>
+  )
+}
 const hhmm = (t: number) => new Date(t).toISOString().slice(11, 16)
 
 function niceTicks(lo: number, hi: number, target = 4) {
@@ -57,7 +105,8 @@ export function WickChart({
   const [width, setWidth] = useState(0)
   // How far the current play has drawn, tagged with the play it belongs to so a new play starts from zero.
   const [progress, setProgress] = useState({ key: -1, count: 0 })
-  const [hover, setHover] = useState<number | null>(null)
+  const [hover, setHover] = useState<{ i: number; p: number; z: number } | null>(null)
+  const [zoomed, setZoomed] = useState(false)
   const reduced = useReducedMotion()
   const flash = useSharedValue(0)
   const n = candles.length
@@ -97,19 +146,89 @@ export function WickChart({
   const plotW = Math.max(0, width - AXIS - x0)
   const slot = n > 0 ? plotW / n : 0
   const geom = useRef({ n, slot: 1, x0 })
+  const slotSV = useSharedValue(1)
   useEffect(() => {
     geom.current = { n, slot: slot || 1, x0 }
-  }, [n, slot, x0])
-  const indexAt = (x: number) => {
+    slotSV.set(slot || 1)
+  }, [n, slot, x0, slotSV])
+  // Zoom and pan, as shared values for the UI thread.
+  const zoom = useSharedValue(1)
+  const pan = useSharedValue(0)
+  const startZoom = useSharedValue(1)
+  const startPan = useSharedValue(0)
+  const right = useSharedValue(0)
+  useEffect(() => {
+    right.set(Math.max(0, width - AXIS))
+  }, [width, right])
+
+  const hoverAt = (x: number) => {
     const g = geom.current
-    return Math.min(g.n - 1, Math.max(0, Math.floor((x - g.x0) / g.slot)))
+    const z = zoom.get()
+    const p = pan.get()
+    const i = Math.min(g.n - 1, Math.max(0, Math.floor(((x - p) / z - g.x0) / g.slot)))
+    return { i, p, z }
   }
   const scrub = usePanGesture({
     activateAfterLongPress: 150,
     runOnJS: true,
-    onActivate: (e) => setHover(indexAt(e.x)),
-    onUpdate: (e) => setHover(indexAt(e.x)),
+    onActivate: (e) => setHover(hoverAt(e.x)),
+    onUpdate: (e) => setHover(hoverAt(e.x)),
     onFinalize: () => setHover(null),
+  })
+  const pinch = usePinchGesture({
+    onActivate: () => {
+      'worklet'
+      startZoom.set(zoom.get())
+      startPan.set(pan.get())
+    },
+    onUpdate: (e) => {
+      'worklet'
+      const z = Math.min(MAX_ZOOM, Math.max(1, startZoom.get() * e.scale))
+      // Keep the moment under the fingers where it is.
+      const p = e.focalX - ((e.focalX - startPan.get()) * z) / startZoom.get()
+      zoom.set(z)
+      pan.set(clampPan(p, z, right.get()))
+    },
+    onFinalize: () => {
+      'worklet'
+      scheduleOnRN(setZoomed, zoom.get() > 1.02)
+    },
+  })
+  const drag = usePanGesture({
+    activeOffsetX: [-12, 12],
+    failOffsetY: [-12, 12],
+    maxPointers: 1,
+    onActivate: () => {
+      'worklet'
+      startPan.set(pan.get())
+    },
+    onUpdate: (e) => {
+      'worklet'
+      if (zoom.get() <= 1) return
+      pan.set(clampPan(startPan.get() + e.translationX, zoom.get(), right.get()))
+    },
+  })
+  const resetZoom = () => {
+    zoom.set(withTiming(1, MOTION.slide))
+    pan.set(withTiming(0, MOTION.slide))
+    setZoomed(false)
+  }
+  const doubleTap = useTapGesture({
+    numberOfTaps: 2,
+    onActivate: () => {
+      'worklet'
+      zoom.set(withTiming(1, MOTION.slide))
+      pan.set(withTiming(0, MOTION.slide))
+      scheduleOnRN(setZoomed, false)
+    },
+  })
+  const zoomGestures = useSimultaneousGestures(pinch, drag)
+  const gestures = useCompetingGestures(scrub, zoomGestures, doubleTap)
+  const lowIndex = n ? candles.reduce((best, c, i) => (c.l < candles[best]!.l ? i : best), 0) : 0
+  const lowStyle = useAnimatedStyle(() => {
+    const sl = slotSV.get()
+    const x = pan.get() + (x0 + lowIndex * sl + sl / 2) * zoom.get()
+    return { opacity: x >= 0 && x <= right.get() ? 1 : 0, transform: [{ translateX: x - 60 }] }
   })
 
   if (n === 0) return null
@@ -148,9 +267,14 @@ export function WickChart({
   }
   const tickClear = (v: number) => tags.every((t) => Math.abs(y(v) - (t.top + TAG_H / 2)) > TAG_H)
 
+  // Labels every quarter of the range, and twice as many once zoomed in.
   const every = Math.max(1, Math.ceil(n / 4))
-  const timeLabels = candles.map((c, i) => ({ i, t: c.t })).filter(({ i }) => i % every === 0)
-  const h = hover !== null && hover < shown ? candles[hover]! : null
+  const fineEvery = Math.max(1, Math.round(every / 2))
+  const timeLabels = candles
+    .map((c, i) => ({ fine: i % every !== 0, i, t: c.t }))
+    .filter(({ i }) => i % fineEvery === 0)
+  const h = hover !== null && hover.i < shown ? candles[hover.i]! : null
+  const hx = hover ? hover.p + cx(hover.i) * hover.z : 0
 
   const summary =
     `SOL from ${hhmm(candles[0]!.t)} to ${hhmm(last.t)} UTC.` +
@@ -162,7 +286,7 @@ export function WickChart({
 
   return (
     <View accessibilityLabel={summary} accessibilityRole="image" accessible style={{ marginHorizontal: -PAGE_X }}>
-      <GestureDetector gesture={scrub}>
+      <GestureDetector gesture={gestures}>
         <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height, position: 'relative' }}>
           {ready ? (
             <>
@@ -184,9 +308,12 @@ export function WickChart({
                 height={height}
                 last={shown > 0 ? { x: cx(shown - 1), y: y(current.c) } : undefined}
                 levelY={level !== undefined ? y(level) : undefined}
+                pan={pan}
                 plotRight={width - AXIS}
+                slot={slot}
                 touchPoint={crossed && level !== undefined ? { x: cx(touchIndex), y: y(level) } : undefined}
                 width={width}
+                zoom={zoom}
               />
               {ticks.values.map((v) => (
                 <View key={`g${v}`} style={{ left: 0, position: 'absolute', right: 0, top: y(v) }}>
@@ -214,12 +341,13 @@ export function WickChart({
                     {
                       color: C.text,
                       fontWeight: '500',
-                      left: Math.min(Math.max(x0, cx(lowestIndex) - 60), x0 + plotW - 120),
+                      left: 0,
                       position: 'absolute',
                       textAlign: 'center',
                       top: y(lowest.l) + 6,
                       width: 120,
                     },
+                    lowStyle,
                   ]}
                 >
                   {lowest.l.toFixed(2)} at {hhmm(lowest.t)}
@@ -233,7 +361,7 @@ export function WickChart({
                     style={{
                       backgroundColor: C.edge,
                       bottom: 0,
-                      left: cx(hover!) - 0.5,
+                      left: hx - 0.5,
                       position: 'absolute',
                       top: 0,
                       width: 1,
@@ -258,7 +386,7 @@ export function WickChart({
                       borderRadius: 10,
                       borderWidth: 1,
                       elevation: 3,
-                      left: Math.min(Math.max(0, cx(hover!) - 64), width - AXIS - 128),
+                      left: Math.min(Math.max(0, hx - 64), width - AXIS - 128),
                       paddingHorizontal: 8,
                       paddingVertical: 4,
                       position: 'absolute',
@@ -271,6 +399,32 @@ export function WickChart({
                     </Text>
                   </View>
                 </>
+              ) : null}
+
+              {zoomed ? (
+                <Animated.View
+                  entering={FadeIn.duration(150)}
+                  exiting={FadeOut.duration(150)}
+                  style={{ left: PAGE_X, position: 'absolute', top: 6 }}
+                >
+                  <Pressable
+                    accessibilityLabel="Show the whole move"
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    onPress={resetZoom}
+                    style={({ pressed }) => ({
+                      backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                      borderColor: C.glassEdge,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      opacity: pressed ? 0.7 : 1,
+                      paddingHorizontal: 12,
+                      paddingVertical: 5,
+                    })}
+                  >
+                    <Text style={[T.label, { color: C.violet, fontWeight: '600' }]}>Whole move</Text>
+                  </Pressable>
+                </Animated.View>
               ) : null}
 
               {tags.map((t) => (
@@ -320,14 +474,15 @@ export function WickChart({
       </GestureDetector>
       <View style={{ height: 24, marginTop: 6, position: 'relative' }}>
         {ready
-          ? timeLabels.map(({ i, t }) => (
-              <Text key={t} style={[T.axis, { color: C.steel, left: cx(i) - 1, position: 'absolute' }]}>
-                {hhmm(t)}
-              </Text>
+          ? timeLabels.map(({ fine, i, t }) => (
+              <TimeLabel key={t} fine={fine} pan={pan} right={width - AXIS} text={hhmm(t)} x={cx(i)} zoom={zoom} />
             ))
           : null}
         {ready ? <Text style={[T.axis, { color: C.steel, position: 'absolute', right: 12 }]}>UTC</Text> : null}
       </View>
+      <Text style={[T.label, { color: C.steel, paddingHorizontal: PAGE_X, paddingTop: 2 }]}>
+        Pinch to zoom. Hold to read a candle.
+      </Text>
     </View>
   )
 }
