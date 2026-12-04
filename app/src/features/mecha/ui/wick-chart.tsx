@@ -156,6 +156,8 @@ export function WickChart({
   const pan = useSharedValue(0)
   const startZoom = useSharedValue(1)
   const startPan = useSharedValue(0)
+  const startFocal = useSharedValue(0)
+  const pinching = useSharedValue(false)
   const right = useSharedValue(0)
   useEffect(() => {
     right.set(Math.max(0, width - AXIS))
@@ -176,21 +178,24 @@ export function WickChart({
     onFinalize: () => setHover(null),
   })
   const pinch = usePinchGesture({
-    onActivate: () => {
+    onActivate: (e) => {
       'worklet'
+      pinching.set(true)
       startZoom.set(zoom.get())
       startPan.set(pan.get())
+      startFocal.set(e.focalX)
     },
     onUpdate: (e) => {
       'worklet'
       const z = Math.min(MAX_ZOOM, Math.max(1, startZoom.get() * e.scale))
-      // Keep the moment under the fingers where it is.
-      const p = e.focalX - ((e.focalX - startPan.get()) * z) / startZoom.get()
+      // The moment that was under the fingers stays under them, as they spread and as they move.
+      const p = e.focalX - ((startFocal.get() - startPan.get()) * z) / startZoom.get()
       zoom.set(z)
       pan.set(clampPan(p, z, right.get()))
     },
     onFinalize: () => {
       'worklet'
+      pinching.set(false)
       scheduleOnRN(setZoomed, zoom.get() > 1.02)
     },
   })
@@ -204,7 +209,7 @@ export function WickChart({
     },
     onUpdate: (e) => {
       'worklet'
-      if (zoom.get() <= 1) return
+      if (zoom.get() <= 1 || pinching.get()) return
       pan.set(clampPan(startPan.get() + e.translationX, zoom.get(), right.get()))
     },
   })
