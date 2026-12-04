@@ -16,7 +16,7 @@ Three Windows-specific problems block the first debug build. Each one has a fix 
    every prebuild, with `sdk.dir` and `cmake.dir`:
 
    ```properties
-   sdk.dir=C\:\Users\<you>\AppData\Local\Android\Sdk
+   sdk.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk
    cmake.dir=C\:\\Users\\<you>\\AppData\\Local\\Android\\Sdk\\cmake\\3.31.6
    ```
 
