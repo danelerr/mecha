@@ -18,6 +18,8 @@ import { loadReplay } from "./replay.js";
 const PORT = Number(process.env.MECHA_PORT ?? 8787);
 const POOL_MULTIPLE = 10;
 const REPLAY_DURATION_SECS = 420;
+// Time allowed to approve the buy in the wallet: the premium is quoted on the pool as it will be then.
+const SIGNING_SECS = 60;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
 const { connection, client } = devnetClient(house);
 const store = new CoverStore();
@@ -49,16 +51,34 @@ function required(url: URL, key: string): string {
   return v;
 }
 
-async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> {
-  try {
-    return Number((await connection.getTokenAccountBalance(getAssociatedTokenAddressSync(mint, owner))).value.uiAmount ?? 0);
-  } catch {
-    return 0;
+// The public devnet RPC drops a request now and then ("fetch failed"). Reads retry a few times before failing,
+// so one dropped request does not hide a trader's cover or claim button.
+async function withRetry<T>(read: () => Promise<T>, tries = 3): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await read();
+    } catch (e) {
+      if (i >= tries) throw e;
+      await new Promise((r) => setTimeout(r, 400 * i));
+    }
   }
 }
 
+// A wallet with no token account for the mint holds 0; any other failure is retried, then reported.
+async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> {
+  const ata = getAssociatedTokenAddressSync(mint, owner);
+  return withRetry(async () => {
+    try {
+      return Number((await connection.getTokenAccountBalance(ata)).value.uiAmount ?? 0);
+    } catch (e) {
+      if (/could not find account|Invalid param/i.test(String((e as Error).message))) return 0;
+      throw e;
+    }
+  });
+}
+
 async function marketStatus(cover: CoverRecord) {
-  const m = await client.fetchMarket(new PublicKey(cover.market));
+  const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
   const pool = m ? poolStateAt(m, Date.now() / 1000) : null;
   // What the trader holds now: YES tokens before a claim, none after.
   const traderYes = m ? await tokenBalance(new PublicKey(cover.trader), m.yesMint) : 0;
@@ -153,7 +173,7 @@ const routes: Record<string, Handler> = {
     });
     const market = new PublicKey(created.marketPda);
     const push = await pushDownTo(client, market, price.quotedProbability);
-    const q = await liveQuote(client, market, payout);
+    const q = await liveQuote(client, market, payout, SIGNING_SECS);
     const premiumMicro = Math.ceil(q.premium * 1e6);
     const tx = await buildBuyCoverTx(connection, client, market, trader, premiumMicro, Math.floor(payout * 0.99 * 1e6));
     const m = (await client.fetchMarket(market))!;
