@@ -41,8 +41,16 @@ export async function buildBuyCoverTx(
   );
   const tx = new Transaction().add(...ixs);
   tx.feePayer = trader;
-  tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  tx.recentBlockhash = await walletSafeBlockhash(connection);
   return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
+}
+
+// The wallet, not the API, sends these transactions, and wallets simulate them first at "finalized" by default
+// (the fakewallet does). A "confirmed" blockhash is not in the finalized bank for its first ~15 seconds on
+// devnet, so a quick approval failed with "Blockhash not found". A finalized blockhash is known to every node
+// and still leaves about 45 seconds to approve.
+async function walletSafeBlockhash(connection: Connection): Promise<string> {
+  return (await connection.getLatestBlockhash("finalized")).blockhash;
 }
 
 // The trader's claim after a market resolves: redeems the winning tokens for mUSDC.
@@ -57,6 +65,6 @@ export async function buildClaimTx(connection: Connection, client: PmAmmClient, 
   ixs.push(await client.ix.claimWinnings({ signer: trader, market }));
   const tx = new Transaction().add(...ixs);
   tx.feePayer = trader;
-  tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+  tx.recentBlockhash = await walletSafeBlockhash(connection);
   return tx.serialize({ requireAllSignatures: false, verifySignatures: false }).toString("base64");
 }
