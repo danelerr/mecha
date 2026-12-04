@@ -30,7 +30,13 @@ console.log("bought", explorerTx(buySig));
 
 let status: any;
 for (;;) {
-  status = await call(`/cover?market=${opened.cover.market}`);
+  try {
+    status = await call(`/cover?market=${opened.cover.market}`);
+  } catch (e) {
+    console.log("status read failed, retrying:", String((e as Error).message).slice(0, 80));
+    await sleep(5_000);
+    continue;
+  }
   const lowest = status.lowest?.price;
   process.stdout.write(`\rlowest ${lowest ?? "-"} touch ${status.touch ? "YES" : "no"} frozen ${status.frozen?.reason ?? "-"} resolved ${status.resolved?.side ?? "-"}   `);
   if (status.resolved) break;
