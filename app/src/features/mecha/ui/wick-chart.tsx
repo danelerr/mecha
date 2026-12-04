@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler'
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg'
 import Animated, {
   Easing,
   FadeIn,
@@ -137,9 +138,9 @@ export function WickChart({
   // Axis tags, pushed apart when two prices sit close together. The price tag follows the drawn candles.
   const tags: (Tag & { top: number })[] = (
     [
-      entry !== undefined && { key: 'entry', price: entry, fill: C.bg, ink: C.text, border: C.edge },
-      shown > 0 && { key: 'last', price: current.c, fill: C.text, ink: C.bg, border: C.text },
-      level !== undefined && { key: 'liq', price: level, fill: C.liq, ink: C.bg, border: C.liq },
+      entry !== undefined && { key: 'entry', price: entry, fill: C.white, ink: C.text, border: C.glassEdge },
+      shown > 0 && { key: 'last', price: current.c, fill: C.violet, ink: C.white, border: C.violet },
+      level !== undefined && { key: 'liq', price: level, fill: C.liq, ink: C.white, border: C.liq },
     ].filter(Boolean) as Tag[]
   )
     .map((t) => ({ ...t, top: y(t.price) - TAG_H / 2 }))
@@ -210,10 +211,33 @@ export function WickChart({
                 </>
               ) : null}
 
+              {shown > 1 ? (
+                <Svg
+                  height={height}
+                  pointerEvents="none"
+                  style={{ left: 0, position: 'absolute', top: 0 }}
+                  width={width}
+                >
+                  <Defs>
+                    <LinearGradient id="area" x1="0" x2="0" y1="0" y2="1">
+                      <Stop offset="0" stopColor={C.chart} stopOpacity="0.32" />
+                      <Stop offset="1" stopColor={C.chart} stopOpacity="0" />
+                    </LinearGradient>
+                  </Defs>
+                  <Path
+                    d={`M${cx(0)} ${y(candles[0]!.c)} ${candles
+                      .slice(1, shown)
+                      .map((c, i) => `L${cx(i + 1)} ${y(c.c)}`)
+                      .join(' ')} L${cx(shown - 1)} ${height} L${cx(0)} ${height} Z`}
+                    fill="url(#area)"
+                  />
+                </Svg>
+              ) : null}
+
               {candles.slice(0, shown).map((c, i) => {
                 const isTouch = i === touchIndex
                 const up = c.c >= c.o
-                const color = isTouch ? C.liq : up ? C.steel : C.text
+                const color = isTouch ? C.liq : C.chart
                 return (
                   <View key={c.t}>
                     <View
@@ -228,7 +252,7 @@ export function WickChart({
                     />
                     <View
                       style={{
-                        backgroundColor: up && !isTouch ? C.bg : color,
+                        backgroundColor: up && !isTouch ? 'rgba(255, 255, 255, 0.75)' : color,
                         borderColor: color,
                         borderWidth: 1,
                         height: Math.max(1.5, Math.abs(y(c.o) - y(c.c))),
@@ -318,10 +342,11 @@ export function WickChart({
                   <View
                     pointerEvents="none"
                     style={{
-                      backgroundColor: C.raised,
-                      borderColor: C.edge,
-                      borderRadius: 3,
+                      backgroundColor: C.white,
+                      borderColor: C.white,
+                      borderRadius: 10,
                       borderWidth: 1,
+                      elevation: 3,
                       left: Math.min(Math.max(0, cx(hover!) - 64), width - AXIS - 128),
                       paddingHorizontal: 8,
                       paddingVertical: 4,
@@ -330,7 +355,7 @@ export function WickChart({
                       width: 128,
                     }}
                   >
-                    <Text style={[T.axis, { color: C.text, textAlign: 'center' }]}>
+                    <Text style={[T.axis, { color: C.text, fontWeight: '700', textAlign: 'center' }]}>
                       {hhmm(h.t)} {h.c.toFixed(2)}
                     </Text>
                   </View>
@@ -344,7 +369,7 @@ export function WickChart({
                     alignItems: 'center',
                     backgroundColor: t.fill,
                     borderColor: t.border,
-                    borderRadius: 3,
+                    borderRadius: 10,
                     borderWidth: 1,
                     height: TAG_H,
                     justifyContent: 'center',
@@ -363,9 +388,9 @@ export function WickChart({
                   pointerEvents="none"
                   style={{
                     alignItems: 'center',
-                    backgroundColor: C.raised,
-                    borderColor: C.text,
-                    borderRadius: 3,
+                    backgroundColor: C.white,
+                    borderColor: C.violet,
+                    borderRadius: 10,
                     borderWidth: 1,
                     height: TAG_H,
                     justifyContent: 'center',

@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { type Href, useRouter } from 'expo-router'
 import { type PropsWithChildren, useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, StyleSheet, Text, type TextStyle, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native'
 import { ScrollView } from 'react-native-gesture-handler'
 import Animated, {
   Easing,
@@ -13,39 +13,50 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Defs, Path, RadialGradient, Rect, Stop } from 'react-native-svg'
 
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
-// "Instrument": Mecha reads like the position panel of an exchange, not like a template.
-// Graphite and white; red belongs to liquidation and nothing else. The primary action is a white slab.
-// Contrast on BG (measured): TEXT 17.1:1, STEEL 6.6:1, LIQ 5.0:1, EDGE 3.3:1 (control boundaries).
+// Glass: a light lavender field with frosted white cards, navy ink and one violet for what is chosen or
+// pressed, after the "Stock Trading app – Glassmorphism" community file. Red marks liquidation only.
+// The design's violet, red and green fail 4.5:1 as small text on its lavender, so text uses darker steps of
+// the same hues (measured on the design's darkest background, #E4E4FF): ink 10.9:1, steel 5.0:1,
+// violet 4.8:1 (white on violet 6.0:1), liq 4.6:1 (white on liq 5.8:1), edge 3.3:1 for field outlines.
+// The design's own violet (#8863E4) stays for the chart, where 3:1 is enough.
 export const C = {
-  bg: '#1B1C1E',
-  raised: '#26282B',
-  rule: '#34363A',
-  edge: '#6B6E73',
-  text: '#FFFFFF',
-  steel: '#9EA1A6',
-  liq: '#FF453A',
-  liqWash: 'rgba(255, 69, 58, 0.10)',
-  liqFlash: 'rgba(255, 69, 58, 0.35)',
+  bg: '#E9E8FF',
+  text: '#03314B',
+  steel: '#606060',
+  violet: '#6C47D6',
+  chart: '#8863E4',
+  white: '#FFFFFF',
+  glass: 'rgba(255, 255, 255, 0.6)',
+  glassEdge: 'rgba(255, 255, 255, 0.85)',
+  rule: 'rgba(255, 255, 255, 0.9)',
+  edge: '#747C99',
+  liq: '#C42525',
+  liqWash: 'rgba(196, 37, 37, 0.08)',
+  liqFlash: 'rgba(196, 37, 37, 0.28)',
+  up: '#05663F',
+  upWash: 'rgba(15, 194, 131, 0.16)',
 } as const
 
-// One family (Roboto, the Android system face). Figures are light and tabular, titles medium.
+// One family (Roboto, the Android system face). Figures are bold and tabular, as in the design.
 export const T = {
-  figure: { fontSize: 32, fontVariant: ['tabular-nums'], fontWeight: '300', lineHeight: 38 },
-  stat: { fontSize: 24, fontVariant: ['tabular-nums'], fontWeight: '300', lineHeight: 30 },
-  page: { fontSize: 28, fontWeight: '500', lineHeight: 34 },
-  title: { fontSize: 20, fontWeight: '500', lineHeight: 26 },
-  strong: { fontSize: 17, fontWeight: '500', lineHeight: 24 },
-  body: { fontSize: 16, lineHeight: 24 },
-  row: { fontSize: 15, lineHeight: 22 },
+  figure: { fontSize: 32, fontVariant: ['tabular-nums'], fontWeight: '700', lineHeight: 40 },
+  stat: { fontSize: 22, fontVariant: ['tabular-nums'], fontWeight: '600', lineHeight: 28 },
+  page: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
+  title: { fontSize: 18, fontWeight: '600', lineHeight: 24 },
+  strong: { fontSize: 16, fontWeight: '600', lineHeight: 22 },
+  body: { fontSize: 16, lineHeight: 22 },
+  row: { fontSize: 14, lineHeight: 20 },
   label: { fontSize: 13, lineHeight: 18 },
   axis: { fontSize: 12, fontVariant: ['tabular-nums'], lineHeight: 16 },
 } satisfies Record<string, TextStyle>
 
-export const PAGE_X = 20
+export const PAGE_X = 24
 export const HAIRLINE = StyleSheet.hairlineWidth
+export const RADIUS = 20
 
 // Motion. Reanimated follows the system's reduce-motion setting by default, so every timing below turns
 // into an instant change there. The press scale stays: it is brief feedback, not travel.
@@ -56,35 +67,78 @@ export const MOTION = {
   slide: { duration: 250, easing: OUT },
 } as const
 
-// A page with Mecha's own top row in place of a navigation header.
+// The lavender field behind every screen: soft light, violet and blue pools and a pale diagonal band.
+export function Backdrop() {
+  return (
+    <Svg
+      pointerEvents="none"
+      preserveAspectRatio="xMidYMid slice"
+      style={StyleSheet.absoluteFill}
+      viewBox="0 0 100 200"
+    >
+      <Defs>
+        <RadialGradient cx="12" cy="8" gradientUnits="userSpaceOnUse" id="light" r="70">
+          <Stop offset="0" stopColor="#FCFAFF" stopOpacity="1" />
+          <Stop offset="1" stopColor="#FCFAFF" stopOpacity="0" />
+        </RadialGradient>
+        <RadialGradient cx="100" cy="85" gradientUnits="userSpaceOnUse" id="violet" r="65">
+          <Stop offset="0" stopColor="#D8CBFF" stopOpacity="0.9" />
+          <Stop offset="1" stopColor="#D8CBFF" stopOpacity="0" />
+        </RadialGradient>
+        <RadialGradient cx="0" cy="175" gradientUnits="userSpaceOnUse" id="blue" r="75">
+          <Stop offset="0" stopColor="#D3E0FF" stopOpacity="0.9" />
+          <Stop offset="1" stopColor="#D3E0FF" stopOpacity="0" />
+        </RadialGradient>
+      </Defs>
+      <Rect fill={C.bg} height="200" width="100" />
+      <Rect fill="url(#light)" height="200" width="100" />
+      <Rect fill="url(#violet)" height="200" width="100" />
+      <Rect fill="url(#blue)" height="200" width="100" />
+      <Path d="M100 38 L0 112 L0 150 L100 76 Z" fill="#FFFFFF" opacity="0.22" />
+    </Svg>
+  )
+}
+
+// A page: the lavender field, a top row with the wallet, and scrolling content.
 export function Screen({ children }: PropsWithChildren) {
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { account } = useMobileWallet()
+  const short = account ? ellipsify(account.address, 4) : null
 
   return (
-    <View style={{ backgroundColor: C.bg, flex: 1, paddingTop: insets.top }}>
-      <View style={styles.topBar}>
-        <Text accessibilityRole="header" style={[T.strong, { color: C.text }]}>
-          Mecha
-        </Text>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 16 }}>
-          <Text style={[T.label, { color: C.steel }]}>Devnet</Text>
-          {account ? (
-            <Pressable
-              accessibilityHint="Opens your wallet"
-              accessibilityLabel={`Wallet ${ellipsify(account.address, 4)}`}
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => router.push('/wallet' as Href)}
-              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-            >
-              <Text style={[T.label, { color: C.text, fontVariant: ['tabular-nums'] }]}>
-                {ellipsify(account.address, 4)}
+    <View style={{ backgroundColor: C.bg, flex: 1 }}>
+      <Backdrop />
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        {account ? (
+          <Pressable
+            accessibilityHint="Opens your wallet"
+            accessibilityLabel={`Wallet ${short}, devnet`}
+            accessibilityRole="button"
+            onPress={() => router.push('/wallet' as Href)}
+            style={({ pressed }) => ({
+              alignItems: 'center',
+              flexDirection: 'row',
+              gap: 10,
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <View style={styles.avatar}>
+              <Text style={[T.label, { color: C.white, fontWeight: '700' }]}>
+                {account.address.slice(0, 2).toUpperCase()}
               </Text>
-            </Pressable>
-          ) : null}
-        </View>
+            </View>
+            <View>
+              <Text style={[T.label, { color: C.steel }]}>Devnet</Text>
+              <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>{short}</Text>
+            </View>
+          </Pressable>
+        ) : (
+          <Text accessibilityRole="header" style={[T.title, { color: C.text }]}>
+            Mecha
+          </Text>
+        )}
+        <Text style={[T.title, { color: C.text }]}>{account ? 'Mecha' : 'Devnet'}</Text>
       </View>
       <ScrollView
         contentContainerStyle={{ paddingBottom: 32, paddingHorizontal: PAGE_X }}
@@ -96,11 +150,14 @@ export function Screen({ children }: PropsWithChildren) {
   )
 }
 
-// A full-width hairline that runs past the page margins.
+// A frosted card.
+export function Glass({ children, style }: PropsWithChildren<{ style?: ViewStyle }>) {
+  return <View style={[styles.glass, style]}>{children}</View>
+}
+
+// A thin divider inside a card.
 export function Rule({ spacing = 0 }: { spacing?: number }) {
-  return (
-    <View style={{ backgroundColor: C.rule, height: HAIRLINE, marginHorizontal: -PAGE_X, marginVertical: spacing }} />
-  )
+  return <View style={{ backgroundColor: C.rule, height: 1, marginVertical: spacing }} />
 }
 
 // Scales a pressed control to 0.96; a disabled one never moves.
@@ -130,8 +187,8 @@ export function ActionButton({
   secondary?: boolean
 }) {
   const press = usePressScale(disabled)
-  const fill = disabled ? C.raised : secondary ? 'transparent' : C.text
-  const ink = disabled ? C.steel : secondary ? C.text : C.bg
+  const fill = secondary ? C.glass : disabled ? 'rgba(108, 71, 214, 0.35)' : C.violet
+  const ink = secondary ? C.steel : C.white
   return (
     <Pressable
       accessibilityRole="button"
@@ -140,14 +197,15 @@ export function ActionButton({
       onPress={onPress}
       onPressIn={press.onPressIn}
       onPressOut={press.onPressOut}
+      style={{ flex: 1 }}
     >
       <Animated.View
         style={[
           styles.button,
           {
             backgroundColor: fill,
-            borderColor: secondary && !disabled ? C.edge : fill,
-            minHeight: secondary ? 48 : 56,
+            borderColor: secondary ? C.glassEdge : fill,
+            opacity: disabled && secondary ? 0.6 : 1,
           },
           press.style,
         ]}
@@ -176,8 +234,8 @@ export function SwapText({ style, text }: { style: TextStyle | TextStyle[]; text
   return <Animated.Text style={[style, animated]}>{text}</Animated.Text>
 }
 
-// Text tabs whose underline slides to the chosen one.
-export function TabRow<V extends string | number>({
+// Rounded choices, as in the design's 1D / 1W / 1M row. A violet capsule slides to the chosen one.
+export function Pills<V extends string | number>({
   label,
   onChange,
   options,
@@ -188,24 +246,36 @@ export function TabRow<V extends string | number>({
   options: { value: V; label: string }[]
   value: V
 }) {
-  const [frames, setFrames] = useState<Record<string, { x: number; w: number }>>({})
+  // Each pill's frame, so the capsule can take the chosen one's place and size, even when the row wraps.
+  const [frames, setFrames] = useState<Record<string, { x: number; y: number; w: number; h: number }>>({})
   const x = useSharedValue(0)
+  const y = useSharedValue(0)
   const w = useSharedValue(0)
+  const h = useSharedValue(0)
   useEffect(() => {
     const f = frames[String(value)]
     if (!f) return
     const placed = w.get() > 0
-    x.set(placed ? withTiming(f.x, MOTION.slide) : f.x)
-    w.set(placed ? withTiming(f.w, MOTION.slide) : f.w)
-  }, [frames, value, x, w])
-  const underline = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }], width: w.get() }))
+    const to = (v: number) => (placed ? withTiming(v, MOTION.slide) : v)
+    x.set(to(f.x))
+    y.set(to(f.y))
+    w.set(to(f.w))
+    h.set(to(f.h))
+  }, [frames, value, x, y, w, h])
+  const capsule = useAnimatedStyle(() => ({
+    height: h.get(),
+    opacity: w.get() > 0 ? 1 : 0,
+    transform: [{ translateX: x.get() }, { translateY: y.get() }],
+    width: w.get(),
+  }))
 
   return (
     <View
       accessibilityLabel={label}
       accessibilityRole="radiogroup"
-      style={{ borderBottomColor: C.rule, borderBottomWidth: HAIRLINE, flexDirection: 'row', gap: 24 }}
+      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}
     >
+      <Animated.View style={[styles.capsule, capsule]} />
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -214,100 +284,19 @@ export function TabRow<V extends string | number>({
             accessibilityRole="radio"
             accessibilityState={{ checked: active }}
             onLayout={(e) => {
-              const { x: fx, width } = e.nativeEvent.layout
-              setFrames((prev) => ({ ...prev, [String(o.value)]: { x: fx, w: width } }))
+              const { height, width, x: fx, y: fy } = e.nativeEvent.layout
+              setFrames((prev) => ({ ...prev, [String(o.value)]: { h: height, w: width, x: fx, y: fy } }))
             }}
             onPress={() => onChange(o.value)}
-            style={{ justifyContent: 'center', minHeight: 48 }}
+            style={[styles.pill, { backgroundColor: active ? 'transparent' : C.glass }]}
           >
-            <Text style={[T.row, { color: active ? C.text : C.steel, fontWeight: active ? '500' : '400' }]}>
+            <Text style={[T.row, { color: active ? C.white : C.text, fontWeight: active ? '600' : '400' }]}>
               {o.label}
             </Text>
           </Pressable>
         )
       })}
-      <Animated.View
-        style={[{ backgroundColor: C.text, bottom: 0, height: 2, left: 0, position: 'absolute' }, underline]}
-      />
     </View>
-  )
-}
-
-// Steps through a fixed list of values with square buttons; also adjustable with a screen reader's swipe.
-export function Stepper<V>({
-  format,
-  label,
-  onChange,
-  options,
-  value,
-}: {
-  format: (v: V) => string
-  label: string
-  onChange: (v: V) => void
-  options: V[]
-  value: V
-}) {
-  const i = options.indexOf(value)
-  const step = (d: number) => {
-    const next = options[i + d]
-    if (next !== undefined) onChange(next)
-  }
-  return (
-    <View style={styles.dataRow}>
-      <Text style={[T.row, { color: C.steel }]}>{label}</Text>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 4 }}>
-        <StepButton disabled={i <= 0} glyph="−" label={`Lower ${label.toLowerCase()}`} onPress={() => step(-1)} />
-        <View
-          accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-          accessibilityLabel={label}
-          accessibilityRole="adjustable"
-          accessibilityValue={{ text: format(value) }}
-          accessible
-          onAccessibilityAction={(e) => step(e.nativeEvent.actionName === 'increment' ? 1 : -1)}
-          style={{ minWidth: 96 }}
-        >
-          <SwapText
-            style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'], textAlign: 'center' }]}
-            text={format(value)}
-          />
-        </View>
-        <StepButton
-          disabled={i >= options.length - 1}
-          glyph="+"
-          label={`Raise ${label.toLowerCase()}`}
-          onPress={() => step(1)}
-        />
-      </View>
-    </View>
-  )
-}
-
-function StepButton({
-  disabled,
-  glyph,
-  label,
-  onPress,
-}: {
-  disabled: boolean
-  glyph: string
-  label: string
-  onPress: () => void
-}) {
-  const press = usePressScale(disabled)
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      onPressIn={press.onPressIn}
-      onPressOut={press.onPressOut}
-    >
-      <Animated.View style={[styles.step, { opacity: disabled ? 0.35 : 1 }, press.style]}>
-        <Text style={{ color: C.text, fontSize: 22, lineHeight: 26 }}>{glyph}</Text>
-      </Animated.View>
-    </Pressable>
   )
 }
 
@@ -317,7 +306,7 @@ export function DataRow({ label, tone, value }: { label: string; tone?: 'liq'; v
     <View style={styles.dataRow}>
       <Text style={[T.row, { color: C.steel, flexShrink: 1 }]}>{label}</Text>
       <SwapText
-        style={[T.row, { color: tone === 'liq' ? C.liq : C.text, fontVariant: ['tabular-nums'] }]}
+        style={[T.row, { color: tone === 'liq' ? C.liq : C.text, fontVariant: ['tabular-nums'], fontWeight: '600' }]}
         text={value}
       />
     </View>
@@ -347,7 +336,7 @@ export function Disclosure({
         onPress={onToggle}
         style={styles.dataRow}
       >
-        <Text style={[T.row, { color: C.steel }]}>{label}</Text>
+        <Text style={[T.strong, { color: C.text }]}>{label}</Text>
         <Animated.View style={chevron}>
           <Ionicons color={disabled ? C.edge : C.text} name="chevron-down" size={18} />
         </Animated.View>
@@ -364,6 +353,31 @@ export function Stat({ label, note, tone, value }: { label: string; note?: strin
       <Text style={[T.label, { color: C.steel }]}>{label}</Text>
       <SwapText style={[T.stat, { color: tone === 'liq' ? C.liq : C.text }]} text={value} />
       {note ? <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>{note}</Text> : null}
+    </View>
+  )
+}
+
+// A small rounded tag for a state or a change, as in the design's "+2.37%".
+export function Chip({ children, tone = 'violet' }: PropsWithChildren<{ tone?: 'violet' | 'liq' | 'up' }>) {
+  const ink = tone === 'liq' ? C.liq : tone === 'up' ? C.up : C.violet
+  const wash = tone === 'liq' ? 'rgba(196, 37, 37, 0.10)' : tone === 'up' ? C.upWash : 'rgba(108, 71, 214, 0.12)'
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        backgroundColor: wash,
+        borderRadius: 16,
+        flexDirection: 'row',
+        gap: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+      }}
+    >
+      {typeof children === 'string' ? (
+        <Text style={[T.label, { color: ink, fontWeight: '600' }]}>{children}</Text>
+      ) : (
+        children
+      )}
     </View>
   )
 }
@@ -394,37 +408,59 @@ export function TextLink({ label, onPress, url }: { label: string; onPress?: () 
 }
 
 const styles = StyleSheet.create({
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: C.violet,
+    borderColor: C.glassEdge,
+    borderRadius: 22,
+    borderWidth: 2,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
+  },
   button: {
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: 24,
     borderWidth: 1,
     justifyContent: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
+    minHeight: 52,
+    paddingHorizontal: 12,
+    paddingVertical: 14,
+  },
+  capsule: {
+    backgroundColor: C.violet,
+    borderRadius: 32,
+    left: 0,
+    position: 'absolute',
+    top: 0,
   },
   dataRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 16,
     justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: 44,
   },
-  step: {
-    alignItems: 'center',
-    borderColor: C.edge,
-    borderRadius: 6,
+  glass: {
+    backgroundColor: C.glass,
+    borderColor: C.glassEdge,
+    borderRadius: RADIUS,
     borderWidth: 1,
-    height: 44,
+    overflow: 'hidden',
+    padding: 16,
+  },
+  pill: {
+    alignItems: 'center',
+    borderRadius: 32,
     justifyContent: 'center',
-    width: 44,
+    minHeight: 40,
+    paddingHorizontal: 18,
   },
   topBar: {
     alignItems: 'center',
-    borderBottomColor: C.rule,
-    borderBottomWidth: HAIRLINE,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    minHeight: 52,
+    paddingBottom: 12,
     paddingHorizontal: PAGE_X,
   },
 })

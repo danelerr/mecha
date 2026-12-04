@@ -201,7 +201,10 @@ const routes: Record<string, Handler> = {
   "GET /covers": async (url) => {
     const trader = required(url, "trader");
     const mine = store.all().filter((c) => c.trader === trader).sort((a, b) => b.createdAt - a.createdAt);
-    return Promise.all(mine.map(marketStatus));
+    // A cover is opened before the trader signs. One whose buy was never signed still gets resolved by the
+    // keeper, so only covers with a buy on record, or cover tokens in the wallet, belong to the trader.
+    const withStatus = await Promise.all(mine.map(marketStatus));
+    return withStatus.filter((c) => c.buyTx || (c.traderYes ?? 0) > 0);
   },
 
   // Unsigned claim transaction for a resolved market.

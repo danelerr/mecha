@@ -11,7 +11,32 @@
 @layer theme {
   :root {
     @variant light {
-      --accent: oklch(0.55 0.195 253.83);
+      /* Glass palette (see features/mecha/ui/instrument.tsx). */
+      --background: #e9e8ff;
+      --foreground: #03314b;
+      --surface: #f7f6ff;
+      --surface-foreground: #03314b;
+      --surface-secondary: #f1efff;
+      --surface-secondary-foreground: #03314b;
+      --overlay: #f7f6ff;
+      --overlay-foreground: #03314b;
+      --muted: #606060;
+      --default: #f1efff;
+      --default-foreground: #03314b;
+      --accent: #6c47d6;
+      --accent-foreground: #ffffff;
+      --field-background: #ffffff;
+      --field-foreground: #03314b;
+      --field-placeholder: #606060;
+      --field-border: #747c99;
+      --success: #05663f;
+      --success-foreground: #ffffff;
+      --danger: #c42525;
+      --danger-foreground: #ffffff;
+      --border: #747c99;
+      --separator: #d9d6f2;
+      --focus: #6c47d6;
+      --link: #6c47d6;
     }
     @variant dark {
       /* Instrument palette: graphite and white, red only for liquidation (see features/mecha/ui/instrument.tsx). */

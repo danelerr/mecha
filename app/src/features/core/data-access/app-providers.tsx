@@ -13,8 +13,8 @@ import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status
 
 const identity: AppIdentity = { name: 'Mecha', uri: 'https://github.com/danelerr/mecha' }
 
-// Mecha is designed for the night palette; the light theme is not part of its design.
-Uniwind.setTheme('dark')
+// Mecha is designed for its light glass palette; the dark theme is not part of its design.
+Uniwind.setTheme('light')
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
 

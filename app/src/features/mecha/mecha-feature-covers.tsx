@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { type Href, useRouter } from 'expo-router'
-import { Fragment, useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { StyleSheet, Text, View } from 'react-native'
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { type Candle, type Cover, explorerTx, mechaApi } from '@/features/mecha/data-access/mecha-api'
 import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-base64'
-import { ActionButton, C, LiveDot, Rule, Screen, Stat, T, TextLink } from '@/features/mecha/ui/instrument'
+import { ActionButton, C, Chip, Glass, LiveDot, Screen, Stat, T, TextLink } from '@/features/mecha/ui/instrument'
 import { friendlyError, musdc } from '@/features/mecha/ui/mecha-ui'
 import { Sparkline } from '@/features/mecha/ui/sparkline'
 
@@ -27,14 +27,14 @@ function left(ms: number): string {
   return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min left` : `${min} min left`
 }
 
-// The state in one word. Red only where the price is at the liquidation level. Live states carry a dot.
-function status(c: Cover, nowMs: number): { text: string; color: string; live: boolean } {
-  if (c.resolved?.side === 'yes') return { text: 'Paid out', color: C.text, live: false }
-  if (c.resolved?.side === 'no') return { text: 'Expired', color: C.steel, live: false }
-  if (c.touch) return { text: 'Touched', color: C.liq, live: true }
-  if (nowMs / 1000 >= c.endTs) return { text: 'Settling', color: C.steel, live: true }
-  if (c.frozen?.reason === 'near-barrier') return { text: 'Near the level', color: C.liq, live: true }
-  return { text: 'Covering', color: C.text, live: true }
+// The state in one word, as a chip. Red only where the price is at the liquidation level; green when paid.
+function status(c: Cover, nowMs: number): { text: string; tone: 'violet' | 'liq' | 'up'; live: boolean } {
+  if (c.resolved?.side === 'yes') return { text: 'Paid out', tone: 'up', live: false }
+  if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet', live: false }
+  if (c.touch) return { text: 'Touched', tone: 'liq', live: true }
+  if (nowMs / 1000 >= c.endTs) return { text: 'Settling', tone: 'violet', live: true }
+  if (c.frozen?.reason === 'near-barrier') return { text: 'Near the level', tone: 'liq', live: true }
+  return { text: 'Covering', tone: 'violet', live: true }
 }
 
 // How much of the window has gone by, eased between the four-second refreshes.
@@ -45,8 +45,8 @@ function TimeBar({ fraction }: { fraction: number }) {
   }, [fraction, w])
   const fill = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }))
   return (
-    <View style={{ backgroundColor: C.rule, height: 2 }}>
-      <Animated.View style={[{ backgroundColor: C.text, height: 2 }, fill]} />
+    <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.8)', borderRadius: 3, height: 6, overflow: 'hidden' }}>
+      <Animated.View style={[{ backgroundColor: C.violet, borderRadius: 3, height: 6 }, fill]} />
     </View>
   )
 }
@@ -80,69 +80,84 @@ function CoverRow({
       entering={FadeInDown.delay(index * 100)
         .duration(300)
         .withInitialValues({ opacity: 0, transform: [{ translateY: 12 }] })}
-      style={{ gap: 14 }}
     >
-      <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>
-          SOL under {cover.level.toFixed(2)}
-        </Text>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-          {s.live ? <LiveDot color={s.color} /> : null}
-          <Text style={[T.row, { color: s.color, fontWeight: '500' }]}>{s.text}</Text>
+      <Glass style={{ gap: 14 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <View style={styles.coin}>
+            <Text style={{ color: C.violet, fontSize: 10, fontWeight: '800' }}>SOL</Text>
+          </View>
+          <Text style={[T.strong, { color: C.text, flex: 1, fontVariant: ['tabular-nums'] }]}>
+            SOL under {cover.level.toFixed(2)}
+          </Text>
+          <Chip tone={s.tone}>
+            {s.live ? <LiveDot color={s.tone === 'liq' ? C.liq : C.violet} /> : null}
+            <Text
+              style={[
+                T.label,
+                { color: s.tone === 'liq' ? C.liq : s.tone === 'up' ? C.up : C.violet, fontWeight: '600' },
+              ]}
+            >
+              {s.text}
+            </Text>
+          </Chip>
         </View>
-      </View>
 
-      {candles ? (
-        <View style={{ gap: 4 }}>
+        {candles ? (
           <Sparkline
             candles={candles}
+            height={64}
             level={cover.level}
             touch={touch && cover.touch ? { t: touch.t, price: cover.touch.price } : undefined}
           />
-          {touch ? <Text style={[T.label, { color: C.steel, textAlign: 'right' }]}>{touch.source}</Text> : null}
-        </View>
-      ) : null}
-
-      <View style={{ flexDirection: 'row', gap: 28 }}>
-        <Stat label="Cost" value={cover.premium.toFixed(2)} />
-        <Stat label="Payout" value={String(cover.payout)} />
-        {cover.touch ? (
-          <Stat label="Touch" note={touch?.when} tone="liq" value={cover.touch.price.toFixed(2)} />
-        ) : cover.lowest ? (
-          <Stat label="Lowest" value={cover.lowest.price.toFixed(2)} />
         ) : null}
-      </View>
 
-      {active ? (
-        <View style={{ gap: 6 }}>
-          <TimeBar fraction={elapsed} />
-          <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>
-            {left(cover.endTs * 1000 - nowMs)}
-          </Text>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Stat label="Cost" value={cover.premium.toFixed(2)} />
+          <Stat label="Payout" value={String(cover.payout)} />
+          {cover.touch ? (
+            <Stat label="Touch" note={touch?.when} tone="liq" value={cover.touch.price.toFixed(2)} />
+          ) : cover.lowest ? (
+            <Stat label="Lowest" value={cover.lowest.price.toFixed(2)} />
+          ) : (
+            <View />
+          )}
         </View>
-      ) : null}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24 }}>
-        {/* The API stores these as Solana Explorer links already. */}
-        <TextLink label="Buy" url={cover.buyTx} />
-        <TextLink label="Resolution" url={cover.resolved?.tx} />
-        <TextLink label="Market" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
-      </View>
-
-      {canClaim ? (
-        claimed ? (
-          <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
-            <Text style={[T.row, { color: C.text }]}>Claimed {musdc(cover.payout)}.</Text>
-            <TextLink label="View claim transaction" url={explorerTx(claimed)} />
+        {active ? (
+          <View style={{ gap: 6 }}>
+            <TimeBar fraction={elapsed} />
+            <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>
+              {left(cover.endTs * 1000 - nowMs)}
+            </Text>
           </View>
-        ) : (
-          <ActionButton
-            disabled={claiming}
-            label={claiming ? 'Claiming…' : `Claim ${musdc(cover.payout)}`}
-            onPress={onClaim}
-          />
-        )
-      ) : null}
+        ) : null}
+
+        {touch ? <Text style={[T.label, { color: C.steel }]}>Source: {touch.source}</Text> : null}
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+          {/* The API stores these as Solana Explorer links already. */}
+          <TextLink label="Buy" url={cover.buyTx} />
+          <TextLink label="Resolution" url={cover.resolved?.tx} />
+          <TextLink label="Market" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
+        </View>
+
+        {canClaim ? (
+          claimed ? (
+            <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+              <Text style={[T.row, { color: C.text }]}>Claimed {musdc(cover.payout)}.</Text>
+              <TextLink label="View claim transaction" url={explorerTx(claimed)} />
+            </View>
+          ) : (
+            <View style={{ flexDirection: 'row' }}>
+              <ActionButton
+                disabled={claiming}
+                label={claiming ? 'Claiming…' : `Claim ${musdc(cover.payout)}`}
+                onPress={onClaim}
+              />
+            </View>
+          )
+        ) : null}
+      </Glass>
     </Animated.View>
   )
 }
@@ -189,40 +204,74 @@ export function MechaFeatureCovers() {
     onError: (e) => setError(friendlyError(e, 'claim the payout')),
   })
 
+  // Only covers that were bought: one opened but never signed has nothing to pay (the API filters too).
+  const list = (covers.data ?? []).filter((c) => c.buyTx || (c.traderYes ?? 0) > 0)
+  const paidOut = list.filter((c) => c.resolved?.side === 'yes').reduce((sum, c) => sum + c.payout, 0)
+  const cost = list.reduce((sum, c) => sum + c.premium, 0)
+  const net = paidOut - cost
+
   return (
     <Screen>
-      <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between', paddingTop: 24 }}>
+      {/* The total, laid out like the design's portfolio card. */}
+      <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 24 }}>
+        <View style={{ gap: 4 }}>
+          <Text style={[T.body, { color: C.steel }]}>Paid out</Text>
+          <Text style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]}>{paidOut.toFixed(2)}</Text>
+          <Text style={[T.label, { color: C.steel }]}>mUSDC, devnet</Text>
+        </View>
+        <View style={{ alignItems: 'flex-end', gap: 6 }}>
+          <Text style={[T.body, { color: C.steel }]}>Cost</Text>
+          {list.length ? (
+            <Chip tone={net >= 0 ? 'up' : 'liq'}>{`Net ${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}</Chip>
+          ) : null}
+          <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>{cost.toFixed(2)}</Text>
+        </View>
+      </Glass>
+
+      <View
+        style={{
+          alignItems: 'baseline',
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          paddingBottom: 14,
+          paddingTop: 24,
+        }}
+      >
         <Text accessibilityRole="header" style={[T.page, { color: C.text }]}>
           My covers
         </Text>
-        <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
+        <Text style={[T.label, { color: C.steel }]}>{list.length ? `${list.length}` : ''}</Text>
       </View>
 
       <View accessibilityLiveRegion="polite">
-        {error ? <Text style={[T.row, { color: C.text, paddingTop: 16 }]}>{error}</Text> : null}
+        {error ? <Text style={[T.row, { color: C.text, paddingBottom: 12 }]}>{error}</Text> : null}
         {covers.error && !covers.data ? (
-          <Text style={[T.row, { color: C.text, paddingTop: 16 }]}>
+          <Text style={[T.row, { color: C.text, paddingBottom: 12 }]}>
             {friendlyError(covers.error, 'load your covers')}
           </Text>
         ) : null}
       </View>
 
       {!account ? (
-        <View style={{ gap: 16, paddingTop: 24 }}>
+        <Glass style={{ gap: 14 }}>
           <Text style={[T.body, { color: C.text }]}>Connect the wallet you bought covers with.</Text>
-          <ActionButton label="Connect wallet" onPress={() => connect().catch(() => undefined)} />
-        </View>
-      ) : covers.data?.length === 0 ? (
-        <View style={{ gap: 16, paddingTop: 24 }}>
+          <View style={{ flexDirection: 'row' }}>
+            <ActionButton label="Connect wallet" onPress={() => connect().catch(() => undefined)} />
+          </View>
+        </Glass>
+      ) : covers.data && list.length === 0 ? (
+        <Glass style={{ gap: 14 }}>
           <Text style={[T.body, { color: C.text }]}>No covers yet.</Text>
-          <ActionButton label="Open a cover" onPress={() => router.push('/cover' as Href)} secondary />
-        </View>
+          <View style={{ flexDirection: 'row' }}>
+            <ActionButton label="Open a cover" onPress={() => router.push('/cover' as Href)} />
+          </View>
+        </Glass>
       ) : null}
 
-      {covers.data?.map((c, i) => (
-        <Fragment key={c.market}>
-          <Rule spacing={i === 0 ? 20 : 28} />
+      <View style={{ gap: 14 }}>
+        {list.map((c, i) => (
           <CoverRow
+            key={c.market}
             candles={(c.mode === 'replay' ? replayChart.data : liveChart.data)?.candles}
             claimed={claimed[c.market]}
             claiming={claim.isPending && claim.variables === c.market}
@@ -234,8 +283,21 @@ export function MechaFeatureCovers() {
               claim.mutate(c.market)
             }}
           />
-        </Fragment>
-      ))}
+        ))}
+      </View>
     </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  coin: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.8)',
+    borderColor: C.glassEdge,
+    borderRadius: 14,
+    borderWidth: 1,
+    height: 28,
+    justifyContent: 'center',
+    width: 28,
+  },
+})

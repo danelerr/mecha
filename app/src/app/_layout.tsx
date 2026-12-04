@@ -1,17 +1,20 @@
 import '../global.css'
 
 import { type BottomTabBarProps, Tabs } from 'expo-router/js-tabs'
-import { useEffect, useState } from 'react'
+import Ionicons from '@expo/vector-icons/Ionicons'
+import { type ComponentProps, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
-import { C, HAIRLINE, MOTION, T } from '@/features/mecha/ui/instrument'
+import { C, MOTION, T } from '@/features/mecha/ui/instrument'
 
 // Two destinations. Wallet, settings and tools stay reachable as routes (the wallet from the top row) but
 // are not tabs.
-const TABS: Record<string, string> = { cover: 'Cover', covers: 'My covers' }
-const INDICATOR = 24
+const TABS: Record<string, { label: string; icon: 'shield-checkmark' | 'albums' }> = {
+  cover: { label: 'Cover', icon: 'shield-checkmark' },
+  covers: { label: 'My covers', icon: 'albums' },
+}
 
 export default function Layout() {
   return (
@@ -34,57 +37,71 @@ export default function Layout() {
 function MechaTabBar({ emitter, insets, navigateToTab, state }: BottomTabBarProps) {
   const focusedKey = state.routes[state.index]?.key
   const visible = state.routes.filter((r) => r.name in TABS)
-  const focusedIndex = visible.findIndex((r) => r.key === focusedKey)
-  const [barWidth, setBarWidth] = useState(0)
-
-  // A short bar under the chosen tab's label, sliding when the tab changes.
-  const x = useSharedValue(-1)
-  useEffect(() => {
-    if (barWidth === 0 || focusedIndex < 0) return
-    const tab = barWidth / visible.length
-    const target = tab * focusedIndex + tab / 2 - INDICATOR / 2
-    x.set(x.get() < 0 ? target : withTiming(target, MOTION.slide))
-  }, [barWidth, focusedIndex, visible.length, x])
-  const indicator = useAnimatedStyle(() => ({ opacity: x.get() < 0 ? 0 : 1, transform: [{ translateX: x.get() }] }))
 
   return (
     <View
       accessibilityRole="tablist"
-      onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
       style={{
-        backgroundColor: C.bg,
-        borderTopColor: C.rule,
-        borderTopWidth: HAIRLINE,
+        backgroundColor: 'rgba(255, 255, 255, 0.85)',
+        borderTopColor: C.glassEdge,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        borderTopWidth: 1,
         flexDirection: 'row',
         paddingBottom: insets.bottom,
+        paddingTop: 6,
       }}
     >
       {visible.map((route) => {
         const focused = route.key === focusedKey
+        const tab = TABS[route.name]!
         return (
-          <Pressable
+          <TabButton
             key={route.key}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: focused }}
+            focused={focused}
+            icon={focused ? tab.icon : (`${tab.icon}-outline` as const)}
+            label={tab.label}
             onPress={() => {
               const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true })
               if (!focused && !event.defaultPrevented) navigateToTab(route.key)
             }}
-            style={{ alignItems: 'center', flex: 1, justifyContent: 'center', minHeight: 56 }}
-          >
-            <Text style={[T.row, { color: focused ? C.text : C.steel, fontWeight: focused ? '500' : '400' }]}>
-              {TABS[route.name]}
-            </Text>
-          </Pressable>
+          />
         )
       })}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          { backgroundColor: C.text, height: 2, left: 0, position: 'absolute', top: 44, width: INDICATOR },
-          indicator,
-        ]}
-      />
     </View>
+  )
+}
+
+// The icon lifts 2px when its tab is chosen.
+function TabButton({
+  focused,
+  icon,
+  label,
+  onPress,
+}: {
+  focused: boolean
+  icon: ComponentProps<typeof Ionicons>['name']
+  label: string
+  onPress: () => void
+}) {
+  const lift = useSharedValue(focused ? 1 : 0)
+  useEffect(() => {
+    lift.set(withTiming(focused ? 1 : 0, MOTION.slide))
+  }, [focused, lift])
+  const iconStyle = useAnimatedStyle(() => ({ transform: [{ translateY: -2 * lift.get() }] }))
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      style={{ alignItems: 'center', flex: 1, gap: 2, justifyContent: 'center', minHeight: 56 }}
+    >
+      <Animated.View style={iconStyle}>
+        <Ionicons color={focused ? C.violet : C.steel} name={icon} size={22} />
+      </Animated.View>
+      <Text style={[T.label, { color: focused ? C.violet : C.steel, fontWeight: focused ? '600' : '400' }]}>
+        {label}
+      </Text>
+    </Pressable>
   )
 }
