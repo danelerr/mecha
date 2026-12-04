@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { createMMKV } from 'react-native-mmkv'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
 
-import { ActionButton, Backdrop, C, T } from '@/features/mecha/ui/instrument'
+import { ActionButton, Backdrop, T, usePalette } from '@/features/mecha/ui/instrument'
 
 // Three screens that tell the story before the app asks for anything: the problem, how a cover answers it,
 // and how to try it. Shown once; the choice is kept on the device.
@@ -33,6 +33,7 @@ export function useOnboarding() {
 
 // The 3 Dec move in miniature: a fall through the liquidation line and the bounce back.
 function WickArt() {
+  const C = usePalette()
   const path = 'M10 30 L40 34 L62 52 L84 48 L104 74 L118 70 L132 112 L142 84 L160 62 L182 40 L210 34'
   return (
     <Svg height={150} width={220}>
@@ -45,17 +46,18 @@ function WickArt() {
       <Path d={`${path} L210 150 L10 150 Z`} fill="url(#fall)" />
       <Line stroke={C.liq} strokeDasharray="5 5" strokeWidth={1.5} x1={0} x2={220} y1={100} y2={100} />
       <Path d={path} fill="none" stroke={C.chart} strokeLinejoin="round" strokeWidth={3} />
-      <Circle cx={132} cy={112} fill={C.liq} r={6} stroke={C.white} strokeWidth={2} />
+      <Circle cx={132} cy={112} fill={C.liq} r={6} stroke={C.surface} strokeWidth={2} />
     </Svg>
   )
 }
 
 function IconArt({ name }: { name: 'shield-checkmark' | 'play' }) {
+  const C = usePalette()
   return (
     <View
       style={{
         alignItems: 'center',
-        backgroundColor: 'rgba(255, 255, 255, 0.7)',
+        backgroundColor: C.surfaceSoft,
         borderColor: C.glassEdge,
         borderRadius: 72,
         borderWidth: 1,
@@ -64,7 +66,7 @@ function IconArt({ name }: { name: 'shield-checkmark' | 'play' }) {
         width: 144,
       }}
     >
-      <Ionicons color={C.violet} name={name} size={64} />
+      <Ionicons color={C.accent} name={name} size={64} />
     </View>
   )
 }
@@ -88,11 +90,12 @@ const SLIDES: { art: ReactNode; title: string; body: string }[] = [
 ]
 
 function Dot({ index, offset, width }: { index: number; offset: SharedValue<number>; width: number }) {
+  const { accent, dotIdle } = usePalette()
   const style = useAnimatedStyle(() => {
     const at = offset.get() / Math.max(1, width)
     const near = Math.max(0, 1 - Math.abs(at - index))
     return {
-      backgroundColor: near > 0.5 ? C.violet : 'rgba(108, 71, 214, 0.3)',
+      backgroundColor: near > 0.5 ? accent : dotIdle,
       width: interpolate(near, [0, 1], [6, 24]),
     }
   })
@@ -100,6 +103,7 @@ function Dot({ index, offset, width }: { index: number; offset: SharedValue<numb
 }
 
 export function MechaOnboarding({ onDone }: { onDone: () => void }) {
+  const C = usePalette()
   const { width } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const list = useAnimatedRef<Animated.ScrollView>()

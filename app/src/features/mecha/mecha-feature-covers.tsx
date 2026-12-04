@@ -2,13 +2,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { type Href, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { type Candle, type Cover, explorerTx, mechaApi } from '@/features/mecha/data-access/mecha-api'
 import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-base64'
-import { ActionButton, C, Chip, Glass, LiveDot, Screen, Stat, T, TextLink } from '@/features/mecha/ui/instrument'
+import {
+  ActionButton,
+  Chip,
+  Glass,
+  LiveDot,
+  Screen,
+  SolBadge,
+  Stat,
+  T,
+  TextLink,
+  usePalette,
+} from '@/features/mecha/ui/instrument'
 import { friendlyError, musdc } from '@/features/mecha/ui/mecha-ui'
 import { Sparkline } from '@/features/mecha/ui/sparkline'
 
@@ -68,13 +79,14 @@ function explain(c: Cover, nowMs: number, claimed: boolean): string {
 
 // How much of the window has gone by, eased between the four-second refreshes.
 function TimeBar({ fraction }: { fraction: number }) {
+  const C = usePalette()
   const w = useSharedValue(fraction)
   useEffect(() => {
     w.set(withTiming(fraction, { duration: 1000, easing: Easing.linear }))
   }, [fraction, w])
   const fill = useAnimatedStyle(() => ({ width: `${w.get() * 100}%` }))
   return (
-    <View style={{ backgroundColor: 'rgba(255, 255, 255, 0.8)', borderRadius: 3, height: 6, overflow: 'hidden' }}>
+    <View style={{ backgroundColor: C.surfaceSoft, borderRadius: 3, height: 6, overflow: 'hidden' }}>
       <Animated.View style={[{ backgroundColor: C.violet, borderRadius: 3, height: 6 }, fill]} />
     </View>
   )
@@ -97,6 +109,7 @@ function CoverRow({
   nowMs: number
   onClaim: () => void
 }) {
+  const C = usePalette()
   const s = status(cover, nowMs, !!claimed)
   const touch = cover.touch ? touchDetail(cover.touch) : null
   const canClaim = cover.resolved?.side === 'yes' && (claimed || (cover.traderYes ?? 0) > 0)
@@ -112,18 +125,16 @@ function CoverRow({
     >
       <Glass style={{ gap: 14 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <View style={styles.coin}>
-            <Text style={{ color: C.violet, fontSize: 10, fontWeight: '800' }}>SOL</Text>
-          </View>
+          <SolBadge size={30} />
           <Text style={[T.strong, { color: C.text, flex: 1, fontVariant: ['tabular-nums'] }]}>
-            SOL under {cover.level.toFixed(2)}
+            Solana under ${cover.level.toFixed(2)}
           </Text>
           <Chip tone={s.tone}>
-            {s.live ? <LiveDot color={s.tone === 'liq' ? C.liq : C.violet} /> : null}
+            {s.live ? <LiveDot color={s.tone === 'liq' ? C.liq : C.accent} /> : null}
             <Text
               style={[
                 T.label,
-                { color: s.tone === 'liq' ? C.liq : s.tone === 'up' ? C.up : C.violet, fontWeight: '600' },
+                { color: s.tone === 'liq' ? C.liq : s.tone === 'up' ? C.up : C.accent, fontWeight: '600' },
               ]}
             >
               {s.text}
@@ -196,6 +207,7 @@ function CoverRow({
 }
 
 export function MechaFeatureCovers() {
+  const C = usePalette()
   const wallet = useMobileWallet()
   const { client } = useAppCluster()
   const router = useRouter()
@@ -323,16 +335,3 @@ export function MechaFeatureCovers() {
     </Screen>
   )
 }
-
-const styles = StyleSheet.create({
-  coin: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.8)',
-    borderColor: C.glassEdge,
-    borderRadius: 14,
-    borderWidth: 1,
-    height: 28,
-    justifyContent: 'center',
-    width: 28,
-  },
-})

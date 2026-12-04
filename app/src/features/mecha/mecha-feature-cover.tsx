@@ -11,7 +11,6 @@ import { explorerTx, mechaApi, type PhoenixPosition } from '@/features/mecha/dat
 import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-base64'
 import {
   ActionButton,
-  C,
   Chip,
   DataRow,
   Disclosure,
@@ -20,9 +19,11 @@ import {
   Pills,
   Rule,
   Screen,
+  SolBadge,
   SwapText,
   T,
   TextLink,
+  usePalette,
 } from '@/features/mecha/ui/instrument'
 import { friendlyError, musdc, pct, usd } from '@/features/mecha/ui/mecha-ui'
 import { WickChart } from '@/features/mecha/ui/wick-chart'
@@ -39,10 +40,11 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-dig
 
 // A numbered step heading: the screen is a three-step sequence, so the numbers carry its order.
 function Step({ n, title }: { n: number; title: string }) {
+  const C = usePalette()
   return (
     <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, paddingTop: 28 }}>
-      <View style={styles.stepNumber}>
-        <Text style={[T.label, { color: C.violet, fontWeight: '700' }]}>{n}</Text>
+      <View style={[styles.stepNumber, { backgroundColor: C.surfaceSoft, borderColor: C.accent }]}>
+        <Text style={[T.label, { color: C.accent, fontWeight: '700' }]}>{n}</Text>
       </View>
       <Text accessibilityRole="header" style={[T.title, { color: C.text }]}>
         {title}
@@ -52,6 +54,7 @@ function Step({ n, title }: { n: number; title: string }) {
 }
 
 export function MechaFeatureCover() {
+  const C = usePalette()
   const wallet = useMobileWallet()
   const { client } = useAppCluster()
   const router = useRouter()
@@ -157,24 +160,29 @@ export function MechaFeatureCover() {
           accessibilityHint="Opens My covers"
           accessibilityRole="button"
           onPress={() => router.push('/covers' as Href)}
-          style={({ pressed }) => [styles.banner, { opacity: pressed ? 0.8 : 1 }]}
+          style={({ pressed }) => [
+            styles.banner,
+            { backgroundColor: C.surfaceSoft, borderColor: C.glassEdge, opacity: pressed ? 0.8 : 1 },
+          ]}
         >
-          <LiveDot color={C.violet} />
+          <LiveDot color={C.accent} />
           <Text style={[T.row, { color: C.text, flex: 1, fontWeight: '600' }]}>
             Covered until {clock(active.endTs * 1000)}. Pays {musdc(active.payout)} if SOL touches{' '}
             {active.level.toFixed(2)}.
           </Text>
-          <Ionicons color={C.violet} name="chevron-forward" size={18} />
+          <Ionicons color={C.accent} name="chevron-forward" size={18} />
         </Pressable>
       ) : null}
 
       {/* The position, centred like the design's ticker header. */}
       <View style={{ alignItems: 'center', gap: 6, paddingTop: 4 }}>
-        <View style={styles.coin}>
-          <Text style={[T.strong, { color: C.violet, fontWeight: '800' }]}>SOL</Text>
-        </View>
+        <SolBadge />
         <Text style={[T.strong, { color: C.text, marginTop: 6 }]}>
-          {source === 'replay' ? 'SOL 10x long' : picked ? `SOL ${picked.side}` : 'Your Phoenix position'}
+          {source === 'replay'
+            ? 'Solana (SOL), 10x long'
+            : picked
+              ? `Solana (SOL), ${picked.side}`
+              : 'Your Phoenix position'}
         </Text>
         {/* Says which price this is, so the replay's entry is not read as today's price. */}
         <Text style={[T.label, { color: C.steel }]}>
@@ -217,7 +225,7 @@ export function MechaFeatureCover() {
             onChangeText={setPhoenixWallet}
             placeholder="e.g. BdHBxJjFrR8Ra6wQ…"
             placeholderTextColor={C.steel}
-            style={[T.body, styles.field]}
+            style={[T.body, styles.field, { backgroundColor: C.surfaceSoft, borderColor: C.edge, color: C.text }]}
             value={phoenixWallet}
           />
           <View style={{ flexDirection: 'row' }}>
@@ -248,10 +256,10 @@ export function MechaFeatureCover() {
                   onPress={() => setPicked(p)}
                   style={{ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 52 }}
                 >
-                  <View style={[styles.radio, { borderColor: selected ? C.violet : C.edge }]}>
-                    {selected ? <View style={styles.radioDot} /> : null}
+                  <View style={[styles.radio, { borderColor: selected ? C.accent : C.edge }]}>
+                    {selected ? <View style={[styles.radioDot, { backgroundColor: C.accent }]} /> : null}
                   </View>
-                  <Text style={[T.strong, { color: C.text, flex: 1 }]}>SOL {p.side}</Text>
+                  <Text style={[T.strong, { color: C.text, flex: 1 }]}>Solana (SOL) {p.side}</Text>
                   <Chip tone="liq">{`Liquidation ${p.liquidationPrice.toFixed(2)}`}</Chip>
                 </Pressable>
               )
@@ -385,8 +393,6 @@ export function MechaFeatureCover() {
 const styles = StyleSheet.create({
   banner: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
-    borderColor: C.glassEdge,
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: 'row',
@@ -397,30 +403,15 @@ const styles = StyleSheet.create({
   },
   stepNumber: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.75)',
-    borderColor: C.violet,
     borderRadius: 13,
     borderWidth: 1.5,
     height: 26,
     justifyContent: 'center',
     width: 26,
   },
-  coin: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-    borderColor: C.glassEdge,
-    borderRadius: 38,
-    borderWidth: 1,
-    height: 76,
-    justifyContent: 'center',
-    width: 76,
-  },
   field: {
-    backgroundColor: 'rgba(255, 255, 255, 0.7)',
-    borderColor: C.edge,
     borderRadius: 16,
     borderWidth: 1,
-    color: C.text,
     minHeight: 52,
     paddingHorizontal: 16,
   },
@@ -432,5 +423,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 20,
   },
-  radioDot: { backgroundColor: C.violet, borderRadius: 5, height: 10, width: 10 },
+  radioDot: { borderRadius: 5, height: 10, width: 10 },
 })

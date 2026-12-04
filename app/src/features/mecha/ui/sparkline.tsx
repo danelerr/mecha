@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
-import { C } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/instrument'
 
 // A cover's price path at a glance, as in the design's asset cards: closes as a violet line over a violet
 // gradient, the level as a dashed red line over a red wash, and the touch as a red dot at the time and price
@@ -19,6 +19,7 @@ export function Sparkline({
   level: number
   touch?: { t: number; price: number }
 }) {
+  const C = usePalette()
   const [width, setWidth] = useState(0)
   if (candles.length < 2) return null
 
@@ -61,7 +62,7 @@ export function Sparkline({
           <Line stroke={C.liq} strokeDasharray="4 4" strokeWidth={1} x1={0} x2={width} y1={y(level)} y2={y(level)} />
           <Polyline fill="none" points={points} stroke={C.chart} strokeLinejoin="round" strokeWidth={2} />
           {touch ? (
-            <Circle cx={x(touchIndex)} cy={y(touch.price)} fill={C.liq} r={4} stroke={C.white} strokeWidth={2} />
+            <Circle cx={x(touchIndex)} cy={y(touch.price)} fill={C.liq} r={4} stroke={C.surface} strokeWidth={2} />
           ) : null}
         </Svg>
       ) : null}

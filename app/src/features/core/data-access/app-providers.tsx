@@ -1,7 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { AppIdentity } from '@wallet-ui/react-native-kit'
 import { MobileWalletProvider } from '@wallet-ui/react-native-kit'
-import { Uniwind } from 'uniwind'
 import { HeroUINativeProvider } from 'heroui-native/provider'
 import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -9,12 +8,13 @@ import type { PropsWithChildren, ReactNode } from 'react'
 
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
+import { initTheme } from '@/features/mecha/ui/theme'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
 const identity: AppIdentity = { name: 'Mecha', uri: 'https://github.com/danelerr/mecha' }
 
-// Mecha is designed for its light glass palette; the dark theme is not part of its design.
-Uniwind.setTheme('light')
+// Light or dark glass: the last choice from the header's toggle, or the system setting until there is one.
+initTheme()
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
 

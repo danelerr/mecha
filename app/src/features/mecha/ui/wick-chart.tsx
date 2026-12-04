@@ -24,7 +24,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
 import { ChartCanvas } from '@/features/mecha/ui/chart-canvas'
-import { C, MOTION, PAGE_X, T } from '@/features/mecha/ui/instrument'
+import { MOTION, PAGE_X, T, usePalette } from '@/features/mecha/ui/instrument'
 import { usd } from '@/features/mecha/ui/mecha-ui'
 
 // A position chart, edge to edge: candles, a price axis on the right, the entry as a dashed line, the
@@ -73,6 +73,7 @@ function TimeLabel({
   x: number
   zoom: SharedValue<number>
 }) {
+  const C = usePalette()
   const style = useAnimatedStyle(() => {
     const left = pan.get() + x * zoom.get()
     const fits = !fine || zoom.get() >= 1.8
@@ -114,6 +115,7 @@ export function WickChart({
   payout?: number
   playKey?: number
 }) {
+  const C = usePalette()
   const [width, setWidth] = useState(0)
   // How far the current play has drawn, tagged with the play it belongs to so a new play starts from zero.
   const [progress, setProgress] = useState({ key: -1, count: 0 })
@@ -289,9 +291,9 @@ export function WickChart({
   // Axis tags, pushed apart when two prices sit close together. The price tag follows the drawn candles.
   const tags: (Tag & { top: number })[] = (
     [
-      entry !== undefined && { key: 'entry', price: entry, fill: C.white, ink: C.text, border: C.glassEdge },
+      entry !== undefined && { key: 'entry', price: entry, fill: C.surface, ink: C.text, border: C.glassEdge },
       shown > 0 && { key: 'last', price: current.c, fill: C.violet, ink: C.white, border: C.violet },
-      level !== undefined && { key: 'liq', price: level, fill: C.liq, ink: C.white, border: C.liq },
+      level !== undefined && { key: 'liq', price: level, fill: C.liqFill, ink: C.white, border: C.liqFill },
     ].filter(Boolean) as Tag[]
   )
     .map((t) => ({ ...t, top: y(t.price) - TAG_H / 2 }))
@@ -383,7 +385,7 @@ export function WickChart({
                     {lowest.l.toFixed(2)} at {hhmm(lowest.t)}
                   </Text>
                   {touchedLevel ? (
-                    <Text style={[T.axis, { color: C.violet, fontWeight: '700', textAlign: 'center' }]}>
+                    <Text style={[T.axis, { color: C.accent, fontWeight: '700', textAlign: 'center' }]}>
                       {payout ? `Mecha pays ${payout} mUSDC here` : 'Mecha pays here'}
                     </Text>
                   ) : null}
@@ -430,8 +432,8 @@ export function WickChart({
                   <View
                     pointerEvents="none"
                     style={{
-                      backgroundColor: C.white,
-                      borderColor: C.white,
+                      backgroundColor: C.surface,
+                      borderColor: C.glassEdge,
                       borderRadius: 10,
                       borderWidth: 1,
                       elevation: 3,
@@ -462,7 +464,7 @@ export function WickChart({
                     hitSlop={8}
                     onPress={resetZoom}
                     style={({ pressed }) => ({
-                      backgroundColor: 'rgba(255, 255, 255, 0.85)',
+                      backgroundColor: C.surface,
                       borderColor: C.glassEdge,
                       borderRadius: 14,
                       borderWidth: 1,
@@ -471,7 +473,7 @@ export function WickChart({
                       paddingVertical: 5,
                     })}
                   >
-                    <Text style={[T.label, { color: C.violet, fontWeight: '600' }]}>Whole move</Text>
+                    <Text style={[T.label, { color: C.accent, fontWeight: '600' }]}>Whole move</Text>
                   </Pressable>
                 </Animated.View>
               ) : null}
@@ -502,8 +504,8 @@ export function WickChart({
                   pointerEvents="none"
                   style={{
                     alignItems: 'center',
-                    backgroundColor: C.white,
-                    borderColor: C.violet,
+                    backgroundColor: C.surface,
+                    borderColor: C.accent,
                     borderRadius: 10,
                     borderWidth: 1,
                     height: TAG_H,
@@ -562,8 +564,8 @@ export function WickChart({
               paddingHorizontal: 14,
             })}
           >
-            <Ionicons color={C.violet} name="play" size={14} />
-            <Text style={[T.label, { color: C.violet, fontWeight: '700' }]}>Watch the drop</Text>
+            <Ionicons color={C.accent} name="play" size={14} />
+            <Text style={[T.label, { color: C.accent, fontWeight: '700' }]}>Watch the drop</Text>
           </Pressable>
         ) : null}
         <Text style={[T.label, { color: C.steel, flexShrink: 1 }]}>Pinch to zoom, hold to read a candle</Text>

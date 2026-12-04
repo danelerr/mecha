@@ -4,10 +4,8 @@
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
 
-/* Mecha's night palette. The product covers the hours you are not watching, and its key moment is a wick
-   touching a liquidation level, so the app runs on a night ink with a flame accent for the wick and the action,
-   and red only for the liquidation level. Contrast on night #12142B: wax 15.52, ash 7.64, flame 8.87,
-   ember 6.52, moss 9.72; night text on a flame button 8.87; boundary line #5A5F94 3.01 (non-text). */
+/* Mecha's glass palettes, light and dark, for the template's screens (wallet, settings). The Mecha screens take
+   the same colors from features/mecha/ui/theme.ts. */
 @layer theme {
   :root {
     @variant light {
@@ -39,32 +37,32 @@
       --link: #6c47d6;
     }
     @variant dark {
-      /* Instrument palette: graphite and white, red only for liquidation (see features/mecha/ui/instrument.tsx). */
-      --background: #1b1c1e;
-      --foreground: #ffffff;
-      --surface: #26282b;
-      --surface-foreground: #ffffff;
-      --surface-secondary: #26282b;
-      --surface-secondary-foreground: #ffffff;
-      --overlay: #26282b;
-      --overlay-foreground: #ffffff;
-      --muted: #9ea1a6;
-      --default: #26282b;
-      --default-foreground: #ffffff;
-      --accent: #ffffff;
-      --accent-foreground: #1b1c1e;
-      --field-background: #1b1c1e;
-      --field-foreground: #ffffff;
-      --field-placeholder: #9ea1a6;
-      --field-border: #6b6e73;
-      --success: #ffffff;
-      --success-foreground: #1b1c1e;
-      --danger: #ff453a;
-      --danger-foreground: #1b1c1e;
-      --border: #6b6e73;
-      --separator: #34363a;
-      --focus: #ffffff;
-      --link: #ffffff;
+      /* Night glass palette (see features/mecha/ui/theme.ts). */
+      --background: #0e0b1f;
+      --foreground: #edeaff;
+      --surface: #1b1636;
+      --surface-foreground: #edeaff;
+      --surface-secondary: #241e46;
+      --surface-secondary-foreground: #edeaff;
+      --overlay: #1b1636;
+      --overlay-foreground: #edeaff;
+      --muted: #a6a2c4;
+      --default: #241e46;
+      --default-foreground: #edeaff;
+      --accent: #6c47d6;
+      --accent-foreground: #ffffff;
+      --field-background: #1b1636;
+      --field-foreground: #edeaff;
+      --field-placeholder: #a6a2c4;
+      --field-border: #6f6a93;
+      --success: #4ade9b;
+      --success-foreground: #0e0b1f;
+      --danger: #ff6b6b;
+      --danger-foreground: #0e0b1f;
+      --border: #6f6a93;
+      --separator: #2c2650;
+      --focus: #a88bff;
+      --link: #a88bff;
     }
   }
 }

@@ -8,7 +8,7 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
 import { MechaOnboarding, useOnboarding } from '@/features/mecha/mecha-onboarding'
-import { C, MOTION, T } from '@/features/mecha/ui/instrument'
+import { MOTION, T, usePalette } from '@/features/mecha/ui/instrument'
 
 // Two destinations. Wallet, settings and tools stay reachable as routes (the wallet from the top row) but
 // are not tabs.
@@ -27,6 +27,7 @@ export default function Layout() {
 
 // The tabs, with the first-run story over them until it is finished or skipped.
 function Root() {
+  const C = usePalette()
   const { finish, seen } = useOnboarding()
   return (
     <>
@@ -47,6 +48,7 @@ function Root() {
 }
 
 function MechaTabBar({ emitter, insets, navigateToTab, state }: BottomTabBarProps) {
+  const C = usePalette()
   const focusedKey = state.routes[state.index]?.key
   const visible = state.routes.filter((r) => r.name in TABS)
 
@@ -54,7 +56,7 @@ function MechaTabBar({ emitter, insets, navigateToTab, state }: BottomTabBarProp
     <View
       accessibilityRole="tablist"
       style={{
-        backgroundColor: 'rgba(255, 255, 255, 0.85)',
+        backgroundColor: C.tabBar,
         borderTopColor: C.glassEdge,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
@@ -96,6 +98,7 @@ function TabButton({
   label: string
   onPress: () => void
 }) {
+  const C = usePalette()
   const lift = useSharedValue(focused ? 1 : 0)
   useEffect(() => {
     lift.set(withTiming(focused ? 1 : 0, MOTION.slide))
@@ -109,9 +112,9 @@ function TabButton({
       style={{ alignItems: 'center', flex: 1, gap: 2, justifyContent: 'center', minHeight: 56 }}
     >
       <Animated.View style={iconStyle}>
-        <Ionicons color={focused ? C.violet : C.steel} name={icon} size={22} />
+        <Ionicons color={focused ? C.accent : C.steel} name={icon} size={22} />
       </Animated.View>
-      <Text style={[T.label, { color: focused ? C.violet : C.steel, fontWeight: focused ? '600' : '400' }]}>
+      <Text style={[T.label, { color: focused ? C.accent : C.steel, fontWeight: focused ? '600' : '400' }]}>
         {label}
       </Text>
     </Pressable>

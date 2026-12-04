@@ -6,11 +6,11 @@ export type Theme = 'dark' | 'light' | 'system'
 export type ThemeOption = { label: string; name: Theme }
 
 const ACTIVE_TINT = '#6C47D6'
-const BG_DARK = '#1B1C1E'
+const BG_DARK = '#0E0B1F'
 const BG_LIGHT = '#E9E8FF'
-const FG_DARK = '#FFFFFF'
+const FG_DARK = '#EDEAFF'
 const FG_LIGHT = '#03314B'
-const MUTED_DARK = '#9EA1A6'
+const MUTED_DARK = '#A6A2C4'
 const MUTED_LIGHT = '#606060'
 
 const themes: ThemeOption[] = [
@@ -61,7 +61,7 @@ export function useTheme(): UseThemeResult {
     backgroundColor,
     foregroundColor,
     iconColor: { default: mutedColor, selected: ACTIVE_TINT },
-    indicatorColor: isLight ? '#DCD3FF' : '#26282B',
+    indicatorColor: isLight ? '#DCD3FF' : '#272148',
     isDark,
     isLight,
     mutedColor,

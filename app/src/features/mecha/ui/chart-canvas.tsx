@@ -23,7 +23,7 @@ import {
   withTiming,
 } from 'react-native-reanimated'
 
-import { C } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/instrument'
 
 // The chart's drawing layer, on the GPU through Skia. Labels, tags and the crosshair stay in React Native
 // above it. Motion: a halo breathes on the last price, and a ring spreads from the level when the move
@@ -110,6 +110,7 @@ export function ChartCanvas({
   width: number
   zoom: SharedValue<number>
 }) {
+  const C = usePalette()
   const reduced = useReducedMotion()
 
   const pulse = useSharedValue(0)
@@ -195,17 +196,17 @@ export function ChartCanvas({
       <Group clip={plot}>
         <Path path={areaPath}>
           <LinearGradient
-            colors={['rgba(136, 99, 228, 0.34)', 'rgba(136, 99, 228, 0)']}
+            colors={[C.chartArea, 'rgba(136, 99, 228, 0)']}
             end={vec(0, height)}
             start={vec(0, 0)}
           />
         </Path>
-        <Path color="rgba(136, 99, 228, 0.45)" path={linePath} strokeWidth={1.5} style="stroke" />
+        <Path color={C.chartLine} path={linePath} strokeWidth={1.5} style="stroke" />
         <Path color={C.chart} path={wicks} />
         <Path color={C.chart} path={solid} />
         <Path color={C.chart} path={hollow} strokeWidth={1.2} style="stroke" />
         <Path color={C.liq} path={touchPath}>
-          <Shadow blur={8} color="rgba(196, 37, 37, 0.7)" dx={0} dy={0} />
+          <Shadow blur={8} color={C.touchGlow} dx={0} dy={0} />
         </Path>
       </Group>
 
@@ -224,8 +225,8 @@ export function ChartCanvas({
 
         {last ? (
           <>
-            <Circle color={C.violet} cx={lastX} cy={last.y} opacity={haloO} r={haloR} />
-            <Circle color={C.violet} cx={lastX} cy={last.y} r={4} />
+            <Circle color={C.accent} cx={lastX} cy={last.y} opacity={haloO} r={haloR} />
+            <Circle color={C.accent} cx={lastX} cy={last.y} r={4} />
             <Circle color={C.white} cx={lastX} cy={last.y} r={1.6} />
           </>
         ) : null}

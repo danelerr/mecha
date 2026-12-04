@@ -24,31 +24,13 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, Path, RadialGradient, Rect, Stop, LinearGradient as SvgLinearGradient } from 'react-native-svg'
 
+import { LIGHT, setScheme, usePalette } from '@/features/mecha/ui/theme'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 
-// Glass: a light lavender field with frosted white cards, navy ink and one violet for what is chosen or
-// pressed, after the "Stock Trading app – Glassmorphism" community file. Red marks liquidation only.
-// The design's violet, red and green fail 4.5:1 as small text on its lavender, so text uses darker steps of
-// the same hues (measured on the design's darkest background, #E4E4FF): ink 10.9:1, steel 5.0:1,
-// violet 4.8:1 (white on violet 6.0:1), liq 4.6:1 (white on liq 5.8:1), edge 3.3:1 for field outlines.
-// The design's own violet (#8863E4) stays for the chart, where 3:1 is enough.
-export const C = {
-  bg: '#E9E8FF',
-  text: '#03314B',
-  steel: '#606060',
-  violet: '#6C47D6',
-  chart: '#8863E4',
-  white: '#FFFFFF',
-  glass: 'rgba(255, 255, 255, 0.6)',
-  glassEdge: 'rgba(255, 255, 255, 0.85)',
-  rule: 'rgba(255, 255, 255, 0.9)',
-  edge: '#747C99',
-  liq: '#C42525',
-  liqWash: 'rgba(196, 37, 37, 0.08)',
-  liqFlash: 'rgba(196, 37, 37, 0.28)',
-  up: '#05663F',
-  upWash: 'rgba(15, 194, 131, 0.16)',
-} as const
+// Colors live in theme.ts, in a light and a dark palette. Components take them from usePalette(); `C` is the
+// light palette, kept for code outside components.
+export { DARK, LIGHT, type Palette, setScheme, usePalette } from '@/features/mecha/ui/theme'
+export const C = LIGHT
 
 // One family (Roboto, the Android system face). Figures are bold and tabular, as in the design.
 export const T = {
@@ -78,6 +60,8 @@ export const MOTION = {
 
 // The lavender field behind every screen: soft light, violet and blue pools and a pale diagonal band.
 export function Backdrop() {
+  const C = usePalette()
+  const b = C.backdrop
   return (
     <Svg
       pointerEvents="none"
@@ -87,23 +71,23 @@ export function Backdrop() {
     >
       <Defs>
         <RadialGradient cx="12" cy="8" gradientUnits="userSpaceOnUse" id="light" r="70">
-          <Stop offset="0" stopColor="#FCFAFF" stopOpacity="1" />
-          <Stop offset="1" stopColor="#FCFAFF" stopOpacity="0" />
+          <Stop offset="0" stopColor={b.glow} stopOpacity="1" />
+          <Stop offset="1" stopColor={b.glow} stopOpacity="0" />
         </RadialGradient>
         <RadialGradient cx="100" cy="85" gradientUnits="userSpaceOnUse" id="violet" r="65">
-          <Stop offset="0" stopColor="#D8CBFF" stopOpacity="0.9" />
-          <Stop offset="1" stopColor="#D8CBFF" stopOpacity="0" />
+          <Stop offset="0" stopColor={b.violet} stopOpacity={b.poolOpacity} />
+          <Stop offset="1" stopColor={b.violet} stopOpacity="0" />
         </RadialGradient>
         <RadialGradient cx="0" cy="175" gradientUnits="userSpaceOnUse" id="blue" r="75">
-          <Stop offset="0" stopColor="#D3E0FF" stopOpacity="0.9" />
-          <Stop offset="1" stopColor="#D3E0FF" stopOpacity="0" />
+          <Stop offset="0" stopColor={b.blue} stopOpacity={b.poolOpacity} />
+          <Stop offset="1" stopColor={b.blue} stopOpacity="0" />
         </RadialGradient>
       </Defs>
       <Rect fill={C.bg} height="200" width="100" />
       <Rect fill="url(#light)" height="200" width="100" />
       <Rect fill="url(#violet)" height="200" width="100" />
       <Rect fill="url(#blue)" height="200" width="100" />
-      <Path d="M100 38 L0 112 L0 150 L100 76 Z" fill="#FFFFFF" opacity="0.22" />
+      <Path d="M100 38 L0 112 L0 150 L100 76 Z" fill="#FFFFFF" opacity={b.band} />
     </Svg>
   )
 }
@@ -111,6 +95,7 @@ export function Backdrop() {
 // A page: the lavender field and scrolling content, under a floating header of real frosted glass that
 // blurs the page as it scrolls beneath (expo-blur on Android 12 and up; older phones get the tint alone).
 export function Screen({ children }: PropsWithChildren) {
+  const C = usePalette()
   const insets = useSafeAreaInsets()
   const router = useRouter()
   const { account } = useMobileWallet()
@@ -134,8 +119,8 @@ export function Screen({ children }: PropsWithChildren) {
         blurTarget={target}
         intensity={50}
         onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}
-        style={[styles.topBar, { paddingTop: insets.top + 8 }]}
-        tint="light"
+        style={[styles.topBar, { borderBottomColor: C.topBarEdge, paddingTop: insets.top + 8 }]}
+        tint={C.blurTint}
       >
         {account ? (
           <Pressable
@@ -150,7 +135,7 @@ export function Screen({ children }: PropsWithChildren) {
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <View style={styles.avatar}>
+            <View style={[styles.avatar, { backgroundColor: C.violet, borderColor: C.glassEdge }]}>
               <Text style={[T.label, { color: C.white, fontWeight: '700' }]}>
                 {account.address.slice(0, 2).toUpperCase()}
               </Text>
@@ -165,9 +150,101 @@ export function Screen({ children }: PropsWithChildren) {
             Mecha
           </Text>
         )}
-        <Text style={[T.title, { color: C.text }]}>{account ? 'Mecha' : 'Devnet'}</Text>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+          <Text style={[T.title, { color: C.text }]}>{account ? 'Mecha' : 'Devnet'}</Text>
+          <SchemeToggle />
+        </View>
       </BlurView>
     </View>
+  )
+}
+
+// Solana's logomark: three bars in its green-to-purple gradient, drawn from the official mark, so the asset
+// reads as Solana at a glance instead of a ticker in a circle.
+export function SolanaMark({ size = 24 }: { size?: number }) {
+  const bars = [
+    { d: 'M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z', g: [360.88, 351.46, 141.21, -69.29] },
+    { d: 'M64.6 3.8C67.1 1.4 70.4 0 73.8 0h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1L64.6 3.8z', g: [264.83, 401.6, 45.16, -19.15] },
+    { d: 'M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z', g: [312.55, 376.69, 92.88, -44.06] },
+  ]
+  return (
+    <Svg accessibilityLabel="Solana" height={size * 0.784} viewBox="0 0 397.7 311.7" width={size}>
+      <Defs>
+        {bars.map((b, i) => (
+          <SvgLinearGradient
+            key={i}
+            gradientUnits="userSpaceOnUse"
+            id={`sol${i}`}
+            x1={b.g[0]}
+            x2={b.g[2]}
+            y1={b.g[1]}
+            y2={b.g[3]}
+          >
+            <Stop offset="0" stopColor="#00FFA3" />
+            <Stop offset="1" stopColor="#DC1FFF" />
+          </SvgLinearGradient>
+        ))}
+      </Defs>
+      {bars.map((b, i) => (
+        <Path key={i} d={b.d} fill={`url(#sol${i})`} />
+      ))}
+    </Svg>
+  )
+}
+
+// The asset's badge: the Solana mark on a small disc of glass.
+export function SolBadge({ size = 76 }: { size?: number }) {
+  const C = usePalette()
+  return (
+    <View
+      style={{
+        alignItems: 'center',
+        backgroundColor: C.surfaceSoft,
+        borderColor: C.glassEdge,
+        borderRadius: size / 2,
+        borderWidth: 1,
+        height: size,
+        justifyContent: 'center',
+        width: size,
+      }}
+    >
+      <SolanaMark size={size * 0.5} />
+    </View>
+  )
+}
+
+// Switches between the light and dark palettes; the choice is kept on the phone.
+function SchemeToggle() {
+  const C = usePalette()
+  const dark = C.scheme === 'dark'
+  const press = usePressScale()
+  return (
+    <Pressable
+      accessibilityLabel={dark ? 'Use the light theme' : 'Use the dark theme'}
+      accessibilityRole="button"
+      hitSlop={8}
+      onPress={() => setScheme(dark ? 'light' : 'dark')}
+      onPressIn={press.onPressIn}
+      onPressOut={press.onPressOut}
+    >
+      <Animated.View
+        style={[
+          {
+            alignItems: 'center',
+            backgroundColor: C.surfaceSoft,
+            borderColor: C.glassEdge,
+            borderRadius: 18,
+            borderWidth: 1,
+            height: 36,
+            justifyContent: 'center',
+            width: 36,
+          },
+          press.style,
+        ]}
+      >
+        <Ionicons color={C.accent} name={dark ? 'sunny' : 'moon'} size={17} />
+      </Animated.View>
+    </Pressable>
   )
 }
 
@@ -175,34 +252,30 @@ export function Screen({ children }: PropsWithChildren) {
 // tint where the glass is thickest at the bottom, and a double rim that is bright on the top-left and
 // bottom-right edges and nearly clear on the sides.
 function GlassPaint({ h, w }: { h: number; w: number }) {
+  const p = usePalette().paint
   const r = RADIUS
   return (
     <Canvas pointerEvents="none" style={StyleSheet.absoluteFill}>
       <RoundedRect height={h} r={r} width={w} x={0} y={0}>
         <SkLinearGradient
-          colors={['rgba(255, 255, 255, 0.80)', 'rgba(255, 255, 255, 0.50)']}
+          colors={p.body}
           end={vec(w * 0.4, h)}
           start={vec(0, 0)}
         />
       </RoundedRect>
-      <Oval color="rgba(255, 255, 255, 0.6)" height={h * 0.8} width={w * 0.7} x={-w * 0.12} y={-h * 0.4}>
+      <Oval color={p.glow} height={h * 0.8} width={w * 0.7} x={-w * 0.12} y={-h * 0.4}>
         <BlurMask blur={26} style="normal" />
       </Oval>
       <RoundedRect height={h * 0.45} r={r} width={w} x={0} y={h * 0.55}>
         <SkLinearGradient
-          colors={['rgba(136, 99, 228, 0)', 'rgba(136, 99, 228, 0.08)']}
+          colors={['rgba(136, 99, 228, 0)', p.tint]}
           end={vec(0, h)}
           start={vec(0, h * 0.55)}
         />
       </RoundedRect>
       <RoundedRect height={h - 1.5} r={r - 0.75} strokeWidth={1.5} style="stroke" width={w - 1.5} x={0.75} y={0.75}>
         <SkLinearGradient
-          colors={[
-            'rgba(255, 255, 255, 1)',
-            'rgba(255, 255, 255, 0.35)',
-            'rgba(255, 255, 255, 0.2)',
-            'rgba(255, 255, 255, 0.95)',
-          ]}
+          colors={p.rim}
           end={vec(w, h)}
           positions={[0, 0.3, 0.7, 1]}
           start={vec(0, 0)}
@@ -210,7 +283,7 @@ function GlassPaint({ h, w }: { h: number; w: number }) {
       </RoundedRect>
       <RoundedRect height={h - 6} r={r - 3} strokeWidth={1} style="stroke" width={w - 6} x={3} y={3}>
         <SkLinearGradient
-          colors={['rgba(255, 255, 255, 0.7)', 'rgba(255, 255, 255, 0)']}
+          colors={[p.inner, 'rgba(255, 255, 255, 0)']}
           end={vec(0, h * 0.6)}
           start={vec(0, 0)}
         />
@@ -237,6 +310,7 @@ export function Glass({ children, style }: PropsWithChildren<{ style?: ViewStyle
 
 // A thin divider inside a card.
 export function Rule({ spacing = 0 }: { spacing?: number }) {
+  const C = usePalette()
   return <View style={{ backgroundColor: C.rule, height: 1, marginVertical: spacing }} />
 }
 
@@ -266,8 +340,9 @@ export function ActionButton({
   onPress: () => void
   secondary?: boolean
 }) {
+  const C = usePalette()
   const press = usePressScale(disabled)
-  const fill = secondary ? C.glass : disabled ? 'rgba(108, 71, 214, 0.35)' : C.violet
+  const fill = secondary ? C.glass : disabled ? C.disabledFill : C.violet
   const rim = secondary ? C.glassEdge : 'rgba(255, 255, 255, 0.35)'
   const ink = secondary ? C.steel : C.white
   return (
@@ -339,6 +414,7 @@ export function Pills<V extends string | number>({
   options: { value: V; label: string }[]
   value: V
 }) {
+  const C = usePalette()
   // Each pill's frame, so the capsule can take the chosen one's place and size, even when the row wraps.
   const [frames, setFrames] = useState<Record<string, { x: number; y: number; w: number; h: number }>>({})
   const x = useSharedValue(0)
@@ -368,7 +444,7 @@ export function Pills<V extends string | number>({
       accessibilityRole="radiogroup"
       style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}
     >
-      <Animated.View style={[styles.capsule, capsule]} />
+      <Animated.View style={[styles.capsule, { backgroundColor: C.violet }, capsule]} />
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -395,6 +471,7 @@ export function Pills<V extends string | number>({
 
 // A label and its value on one line.
 export function DataRow({ label, tone, value }: { label: string; tone?: 'liq'; value: string }) {
+  const C = usePalette()
   return (
     <View style={styles.dataRow}>
       <Text style={[T.row, { color: C.steel, flexShrink: 1 }]}>{label}</Text>
@@ -414,6 +491,7 @@ export function Disclosure({
   onToggle,
   open,
 }: PropsWithChildren<{ disabled?: boolean; label: string; onToggle: () => void; open: boolean }>) {
+  const C = usePalette()
   const turn = useSharedValue(open ? 1 : 0)
   useEffect(() => {
     turn.set(withTiming(open ? 1 : 0, MOTION.swap))
@@ -441,6 +519,7 @@ export function Disclosure({
 
 // A small label over a figure, with an optional note under it.
 export function Stat({ label, note, tone, value }: { label: string; note?: string; tone?: 'liq'; value: string }) {
+  const C = usePalette()
   return (
     <View style={{ gap: 2 }}>
       <Text style={[T.label, { color: C.steel }]}>{label}</Text>
@@ -452,8 +531,9 @@ export function Stat({ label, note, tone, value }: { label: string; note?: strin
 
 // A small rounded tag for a state or a change, as in the design's "+2.37%".
 export function Chip({ children, tone = 'violet' }: PropsWithChildren<{ tone?: 'violet' | 'liq' | 'up' }>) {
-  const ink = tone === 'liq' ? C.liq : tone === 'up' ? C.up : C.violet
-  const wash = tone === 'liq' ? 'rgba(196, 37, 37, 0.10)' : tone === 'up' ? C.upWash : 'rgba(108, 71, 214, 0.12)'
+  const C = usePalette()
+  const ink = tone === 'liq' ? C.liq : tone === 'up' ? C.up : C.accent
+  const wash = tone === 'liq' ? C.liqTint : tone === 'up' ? C.upWash : C.violetTint
   return (
     <View
       style={{
@@ -486,6 +566,7 @@ export function LiveDot({ color }: { color: string }) {
 }
 
 export function TextLink({ label, onPress, url }: { label: string; onPress?: () => void; url?: string | null }) {
+  const C = usePalette()
   if (!onPress && !url) return null
   return (
     <Pressable
@@ -503,8 +584,6 @@ export function TextLink({ label, onPress, url }: { label: string; onPress?: () 
 const styles = StyleSheet.create({
   avatar: {
     alignItems: 'center',
-    backgroundColor: C.violet,
-    borderColor: C.glassEdge,
     borderRadius: 22,
     borderWidth: 2,
     height: 44,
@@ -522,7 +601,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
   capsule: {
-    backgroundColor: C.violet,
     borderRadius: 32,
     left: 0,
     position: 'absolute',
@@ -549,7 +627,6 @@ const styles = StyleSheet.create({
   },
   topBar: {
     alignItems: 'center',
-    borderBottomColor: 'rgba(255, 255, 255, 0.9)',
     borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
