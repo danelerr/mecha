@@ -34,3 +34,16 @@ export function replayPriceAt(path: ReplayPath, startedAt: number, playMs: numbe
   const c = path.candles[i]!;
   return { price: c[3]!, originalTime: c[0]!, progress };
 }
+
+// The lowest recorded candle played between two moments of the playback. The keeper checks about once a
+// second, and a minute of the recording lasts under a second of playback, so sampling only the candle at
+// "now" can step over the wick; taking the lowest low since the previous check cannot.
+export function replayLowBetween(path: ReplayPath, startedAt: number, playMs: number, from: number, to: number) {
+  const n = path.candles.length;
+  const index = (t: number) => Math.min(Math.max(Math.floor(((t - startedAt) / playMs) * n), 0), n - 1);
+  let best = path.candles[index(to)]!;
+  for (let i = index(Math.min(from, to)); i <= index(to); i++) {
+    if (path.candles[i]![3]! < best[3]!) best = path.candles[i]!;
+  }
+  return { price: best[3]!, originalTime: best[0]! };
+}

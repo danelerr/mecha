@@ -20,6 +20,7 @@ export interface CoverRecord {
   premium: number;
   quotedProbability: number;
   createdAt: number; // unix ms
+  checkedAt?: number; // unix ms of the keeper's last replay check
   endTs: number; // unix seconds, market expiry
   buyTx?: string;
   frozen?: PricePoint & { tx: string | null; reason: "near-barrier" | "closing" };

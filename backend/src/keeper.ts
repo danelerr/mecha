@@ -7,7 +7,7 @@ import type { PmAmmClient } from "@pm-amm/sdk";
 import type { CoverRecord, CoverStore, PricePoint } from "./covers.js";
 import { withdrawAll } from "./market.js";
 import { markPrice } from "./phoenix.js";
-import { loadReplay, replayPriceAt } from "./replay.js";
+import { loadReplay, replayLowBetween } from "./replay.js";
 import { explorerTx } from "./config.js";
 
 export const FREEZE_BUFFER = 0.015; // stop selling once the price is within 1.5% of the barrier
@@ -21,7 +21,9 @@ export function replayPlayMs(cover: CoverRecord): number {
 async function referencePrice(cover: CoverRecord, now: number): Promise<PricePoint> {
   if (cover.mode === "replay") {
     const path = loadReplay(cover.replay!);
-    const p = replayPriceAt(path, cover.createdAt, replayPlayMs(cover), now);
+    // The lowest candle played since the previous check, so a slow tick cannot step over the wick.
+    const p = replayLowBetween(path, cover.createdAt, replayPlayMs(cover), cover.checkedAt ?? cover.createdAt, now);
+    cover.checkedAt = now;
     return { at: now, price: p.price, source: `replay: ${path.source}, ${new Date(p.originalTime).toISOString()}` };
   }
   const mark = await markPrice("SOL");
@@ -55,6 +57,17 @@ export function startKeeper(client: PmAmmClient, house: Keypair, store: CoverSto
     }
 
     if (!cover.resolved && nowSecs >= cover.endTs + 2) {
+      // A resolution can land on chain without being recorded here (the process stopped right after
+      // sending it). Read the market first, so the keeper records it and moves on to settling instead of
+      // failing with MarketAlreadyResolved on every tick. On chain, winningSide 1 is YES and 2 is NO.
+      const onChain = await client.fetchMarket(market);
+      if (onChain?.resolved) {
+        const side = onChain.winningSide === 1 ? "yes" : "no";
+        cover.resolved = { side, tx: `https://explorer.solana.com/address/${cover.market}?cluster=devnet`, at: now };
+        log(`[keeper] found ${cover.market} already resolved ${side.toUpperCase()} on chain`);
+        store.put(cover);
+        return;
+      }
       const side = cover.touch ? "yes" : "no";
       const sig = await client.send.resolveMarket(market, side);
       cover.resolved = { side, tx: explorerTx(sig), at: now };
