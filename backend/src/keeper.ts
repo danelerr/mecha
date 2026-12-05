@@ -63,7 +63,7 @@ export function startKeeper(client: PmAmmClient, house: Keypair, store: CoverSto
       const onChain = await client.fetchMarket(market);
       if (onChain?.resolved) {
         const side = onChain.winningSide === 1 ? "yes" : "no";
-        cover.resolved = { side, tx: `https://explorer.solana.com/address/${cover.market}?cluster=devnet`, at: now };
+        cover.resolved = { side, at: now };
         log(`[keeper] found ${cover.market} already resolved ${side.toUpperCase()} on chain`);
         store.put(cover);
         return;

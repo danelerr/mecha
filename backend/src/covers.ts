@@ -5,7 +5,6 @@ export interface PricePoint {
   at: number; // unix ms
   price: number;
   source: string;
-  slot?: number;
 }
 
 export interface CoverRecord {
@@ -26,7 +25,7 @@ export interface CoverRecord {
   frozen?: PricePoint & { tx: string | null; reason: "near-barrier" | "closing" };
   touch?: PricePoint;
   lowest?: PricePoint;
-  resolved?: { side: "yes" | "no"; tx: string; at: number };
+  resolved?: { side: "yes" | "no"; tx?: string; at: number };
   houseSettleTx?: string;
 }
 

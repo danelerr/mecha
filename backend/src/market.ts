@@ -7,11 +7,8 @@ import { type PoolState, quoteCover, type Quote, usdcForNoToPrice } from "./amm.
 
 const MICRO = 1e6;
 
-// The pool as the program will see it at `nowSecs`. pm-AMM's liquidity shrinks with time,
-// L_eff = lZero * sqrt(seconds to end), and the stored reserves are those of the last accrual. Every swap
-// first accrues: it releases tokens so the reserves scale with L_eff and the price stays put. Using the stored
-// reserves with today's L_eff instead overstates what a buy receives (by ~4% a few seconds into a 7-minute
-// replay market, measured against a simulated swap on devnet).
+// The pool as the program will see it at `nowSecs`: L_eff = lZero * sqrt(seconds to end), and the stored
+// reserves (as of the last accrual) scale with it before any swap, so the price stays put.
 export function poolStateAt(m: MarketAccount, nowSecs: number): PoolState {
   const end = Number(m.endTs.toString());
   const remaining = Math.max(end - nowSecs, 1);

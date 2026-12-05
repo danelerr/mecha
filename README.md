@@ -111,8 +111,8 @@ can't price this. The risk is in the jumps.
 
 | Finding | Detail |
 |---|---|
-| pm-AMM refuses seeds under 1% | `initialize_market` fails under 100 bps (checked by simulation). The house seeds at 1% and buys NO down to the quote |
-| Depth per deposit | A deposit D seeded at 1% gives an effective liquidity of D / 2.33 (checked against an on-chain market). Pool liquidity of 10× the payout → ~1.4× markup; 50× → ~1.1× |
+| pm-AMM refuses seeds under 1% | `initialize_market` fails under 100 bps (checked by simulation, `scripts/probe-min-price.ts`). The house seeds at 1% and buys NO down to the quote |
+| Depth per deposit | A deposit D seeded at 1% gives an effective liquidity of D / 2.33 (checked against an on-chain market). Pool liquidity of 10× the payout → ~1.4× markup; 50× → ~1.1× (`scripts/liquidity-table.ts`) |
 | Reserves lag the liquidity | pm-AMM's liquidity shrinks with √(time to expiry), but the stored reserves are those of the last accrual; the next swap rescales them first. Quoting from the stored reserves overstated what a premium buys, and buys failed with `SlippageExceeded` by about 0.1%. The API now rescales them and quotes the pool as it will be a minute later, to leave time to approve: model 20.30 YES, chain 20.29 (`scripts/probe-slippage.ts`) |
 | A quick approval failed | The wallet sends the transaction, and RPC `sendTransaction` simulates it at "finalized" unless told otherwise. A buy built on a "confirmed" blockhash and approved within ~15 seconds failed in fakewallet with "Blockhash not found". The API now uses a finalized blockhash, which still leaves about 45 seconds to approve; the buy above was approved within two seconds |
 | A replay tick can step over the wick | In a replay a minute lasts under a second, so sampling the price at each check recorded the touch at 62.50 instead of 62.35. The keeper now takes the lowest candle played since its previous check |
@@ -172,6 +172,9 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 - `e2e-live-no-touch.ts`: buys a live cover 15% under the SOL mark for an hour and waits for the NO resolution.
 - `pitch-stats.ts`: the figures in "The problem".
 - `balances.ts [address …]`: devnet SOL and mUSDC.
+- `gate.ts`, `probe-slippage.ts`, `probe-min-price.ts`, `liquidity-table.ts`: the measurements in "What we
+  measured" and `docs/GATE-2026-12-03.md`. `save-replay.ts` recorded `data/replay-sol-2026-12-03.json`;
+  `fund-devnet.ts` funds the devnet house.
 
 **App** (Expo, Android only, since Mobile Wallet Adapter has no iOS support):
 1. Make a development build: `npx expo run:android`. For one APK that runs on both a phone and the x86_64

@@ -26,18 +26,8 @@ export function loadReplay(name: string): ReplayPath {
   return path;
 }
 
-// The recorded window is compressed into `playMs`. Returns the candle low at the current playback
-// position (lows, not closes, so a wick inside a minute is not missed) and the original timestamp.
-export function replayPriceAt(path: ReplayPath, startedAt: number, playMs: number, now: number) {
-  const progress = Math.min(Math.max((now - startedAt) / playMs, 0), 1);
-  const i = Math.min(Math.floor(progress * path.candles.length), path.candles.length - 1);
-  const c = path.candles[i]!;
-  return { price: c[3]!, originalTime: c[0]!, progress };
-}
-
-// The lowest recorded candle played between two moments of the playback. The keeper checks about once a
-// second, and a minute of the recording lasts under a second of playback, so sampling only the candle at
-// "now" can step over the wick; taking the lowest low since the previous check cannot.
+// The lowest recorded candle played since the keeper's previous check. A recorded minute plays in under a
+// second, so sampling only the candle at "now" could step over the wick.
 export function replayLowBetween(path: ReplayPath, startedAt: number, playMs: number, from: number, to: number) {
   const n = path.candles.length;
   const index = (t: number) => Math.min(Math.max(Math.floor(((t - startedAt) / playMs) * n), 0), n - 1);

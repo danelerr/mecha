@@ -3,20 +3,20 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { i80f48ToNumber } from "@pm-amm/sdk/math";
 import { devnetClient, explorerTx, loadKeypair, MUSDC_FAUCET } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
 import { estimatePrice } from "./pricing.js";
 import { MIN_SEED_PRICE, quoteCover, seededPool } from "./amm.js";
-import { liveQuote, poolPrice, poolStateAt, pushDownTo } from "./market.js";
+import { liveQuote, pushDownTo } from "./market.js";
 import { markPrice, traderAccount } from "./phoenix.js";
 import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
-import { FREEZE_BUFFER, startKeeper } from "./keeper.js";
+import { startKeeper } from "./keeper.js";
 import { loadReplay, type ReplayPath } from "./replay.js";
 
 const PORT = Number(process.env.MECHA_PORT ?? 8787);
 const POOL_MULTIPLE = 10;
+const REPLAY = "sol-2026-12-03";
 const REPLAY_DURATION_SECS = 420;
 // Time allowed to approve the buy in the wallet: the premium is quoted on the pool as it will be then.
 const SIGNING_SECS = 60;
@@ -89,20 +89,11 @@ async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> 
 
 async function marketStatus(cover: CoverRecord) {
   const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
-  const pool = m ? poolStateAt(m, Date.now() / 1000) : null;
   // What the trader holds now: YES tokens before a claim, none after.
   const traderYes = m ? await tokenBalance(new PublicKey(cover.trader), m.yesMint) : 0;
   return {
     ...cover,
     traderYes,
-    freezeLevel: +(cover.level * (1 + FREEZE_BUFFER)).toFixed(4),
-    chain: m && {
-      resolved: m.resolved,
-      winningSide: m.winningSide,
-      endTs: Number(m.endTs.toString()),
-      poolPrice: pool && pool.lEff > 0 && (pool.reserveYes > 0 || pool.reserveNo > 0) ? poolPrice(pool) : null,
-      totalLpShares: i80f48ToNumber(BigInt(m.totalLpShares.toString())),
-    },
   };
 }
 
@@ -119,16 +110,16 @@ const routes: Record<string, Handler> = {
     const distance = Number(required(url, "distance"));
     const hours = Number(url.searchParams.get("hours") ?? 8);
     const payout = Number(url.searchParams.get("payout") ?? 20);
-    const replay = url.searchParams.get("mode") === "replay" ? loadReplay(url.searchParams.get("replay") ?? "sol-2026-12-03") : null;
+    const replay = url.searchParams.get("mode") === "replay" ? loadReplay(REPLAY) : null;
     const price = estimatePrice(await pricingCandles(replay), { distance, hours });
     const q = quoteCover(seededPool(payout * POOL_MULTIPLE, price.quotedProbability), payout, price.quotedProbability);
-    return { mark: await markPrice("SOL"), ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
+    return { ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
   },
 
   // Candles for the app's chart. replay: the recorded wick in 10-minute candles; live: the last 24 hourly candles.
   "GET /chart": async (url) => {
     if (url.searchParams.get("mode") === "replay") {
-      const p = loadReplay(url.searchParams.get("name") ?? "sol-2026-12-03");
+      const p = loadReplay(REPLAY);
       const per = 10;
       const candles = [];
       for (let i = 0; i < p.candles.length; i += per) {
@@ -152,27 +143,23 @@ const routes: Record<string, Handler> = {
     };
   },
 
-  // Replays available, with their real window.
-  "GET /replays": async () => {
-    const p = loadReplay("sol-2026-12-03");
-    return [{ name: p.name, source: p.source, start: p.start, open: p.open, low: p.low, lowAt: p.lowAt, close: p.close }];
-  },
-
   // Opens a cover market for the trader and returns the unsigned buy transaction to sign.
   // mode "replay" plays a recorded wick over ~7 minutes instead of watching the live Phoenix mark.
   "POST /cover": async (_url, req) => {
     const body = await readJson(req);
     const trader = new PublicKey(body.trader);
-    const distance = Number(body.distance);
     const hours = Number(body.hours ?? 8);
     const payout = Number(body.payout ?? 20);
     const mode: "live" | "replay" = body.mode === "replay" ? "replay" : "live";
-    if (!(distance > 0 && distance < 0.5)) throw Object.assign(new Error("distance must be between 0 and 0.5"), { status: 400 });
     if (!(payout > 0 && payout <= 100)) throw Object.assign(new Error("payout must be between 0 and 100 mUSDC"), { status: 400 });
 
-    const replay = mode === "replay" ? loadReplay(String(body.replay ?? "sol-2026-12-03")) : null;
+    const replay = mode === "replay" ? loadReplay(REPLAY) : null;
     const startPrice = replay ? replay.open : await markPrice("SOL");
-    const level = +(startPrice * (1 - distance)).toFixed(4);
+    // A live cover takes the position's own liquidation price when the app sends it, so the level covered is
+    // the one the app showed even if the mark has moved since.
+    const level = !replay && body.level ? Number(body.level) : +(startPrice * (1 - Number(body.distance))).toFixed(4);
+    const distance = (startPrice - level) / startPrice;
+    if (!(distance > 0 && distance < 0.5)) throw Object.assign(new Error("level must be 0–50% under the price"), { status: 400 });
     const price = estimatePrice(await pricingCandles(replay), { distance, hours });
     const durationSecs = mode === "replay" ? REPLAY_DURATION_SECS : Math.round(Number(body.durationSecs ?? hours * 3600));
 
@@ -253,12 +240,13 @@ const routes: Record<string, Handler> = {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ wallet: to.toBase58() }),
     });
+    if (!faucet.ok) throw Object.assign(new Error(`the test token faucet answered ${faucet.status}, try again in a minute`), { status: 502 });
     let solTx: string | null = null;
     if ((await connection.getBalance(to)) < 0.05 * LAMPORTS_PER_SOL) {
       const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: house.publicKey, toPubkey: to, lamports: 0.1 * LAMPORTS_PER_SOL }));
       solTx = explorerTx(await sendAndConfirmTransaction(connection, tx, [house]));
     }
-    return { musdcFaucet: faucet.status, solTx };
+    return { solTx };
   },
 };
 
