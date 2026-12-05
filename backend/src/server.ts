@@ -111,12 +111,7 @@ const routes: Record<string, Handler> = {
     const payout = Number(url.searchParams.get("payout") ?? 20);
     const replay = url.searchParams.get("mode") === "replay" ? loadReplay(REPLAY) : null;
     const price = estimatePrice(await pricingCandles(replay), { distance, hours });
-    // The pool as the buy will meet it: a minute in, once liquidity has decayed (see SIGNING_SECS).
-    const duration = replay ? REPLAY_DURATION_SECS : hours * 3600;
-    const f = Math.sqrt((duration - SIGNING_SECS) / duration);
-    const p0 = seededPool(payout * POOL_MULTIPLE, price.quotedProbability);
-    const pool = { reserveYes: p0.reserveYes * f, reserveNo: p0.reserveNo * f, lEff: p0.lEff * f };
-    const q = quoteCover(pool, payout, price.quotedProbability);
+    const q = quoteCover(seededPool(payout * POOL_MULTIPLE, price.quotedProbability), payout, price.quotedProbability);
     return { ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
   },
 
