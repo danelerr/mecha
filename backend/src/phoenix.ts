@@ -32,12 +32,17 @@ export async function markPrice(symbol: string): Promise<number> {
 export async function traderAccount(authority: string): Promise<PhoenixAccount> {
   const res = await fetch(`${PHOENIX_API}/v1/trader/state/${authority}`);
   if (!res.ok) throw new Error(`Phoenix trader state ${res.status}`);
-  const body = (await res.json()) as any;
-  const sub = body.snapshot.subaccounts[0];
-  const margin = sub.margin;
-  const raw = new Map<string, any>(sub.positions.map((p: any) => [p.symbol, p]));
+  return parseTraderState(authority, await res.json());
+}
+
+// A wallet that never opened a Phoenix account comes back "uninitialized", with no subaccounts: no positions.
+export function parseTraderState(authority: string, body: any): PhoenixAccount {
+  const sub = body?.snapshot?.subaccounts?.[0];
+  const margin = sub?.margin;
+  if (!sub || !margin) return { authority, riskState: "none", riskTier: "none", collateral: 0, positions: [] };
+  const raw = new Map<string, any>((sub.positions ?? []).map((p: any) => [p.symbol, p]));
   const positions: PhoenixPosition[] = [];
-  for (const [symbol, m] of Object.entries<any>(margin.positions)) {
+  for (const [symbol, m] of Object.entries<any>(margin.positions ?? {})) {
     const p = raw.get(symbol);
     if (!p) continue;
     const value = Number((m.positionValue as UiNumber).ui);
