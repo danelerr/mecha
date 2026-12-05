@@ -31,7 +31,9 @@ const UNSIGNED_TOTAL = 10;
 // The judges' page (/try) runs a replay cover with no wallet: the server's own test keypair buys it and the
 // keeper claims it. One run plays at a time (a second visitor watches the same one), with a daily cap.
 const SANDBOX_REPLAY_SECS = 330; // pm-AMM markets last over 300 s
-const SANDBOX_RUNS_PER_DAY = 40;
+// Each market costs the house about 0.05 devnet SOL it does not get back, and devnet airdrops are rate-limited.
+const SANDBOX_RUNS_PER_DAY = 15;
+const HOUSE_MIN_SOL = 0.3;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
 const sandboxTrader = process.env.MECHA_SANDBOX_KEYPAIR ? loadKeypair("MECHA_SANDBOX_KEYPAIR") : null;
 const { connection, client } = devnetClient(house);
@@ -193,6 +195,11 @@ const playing = (c: CoverRecord) => !c.claimTx && c.resolved?.side !== "no" && D
 
 let starting: Promise<string> | null = null;
 async function startSandboxRun(trader: typeof house): Promise<string> {
+  if ((await connection.getBalance(house.publicKey)) < HOUSE_MIN_SOL * LAMPORTS_PER_SOL) {
+    // Try a devnet airdrop before giving up; the faucet often refuses.
+    await connection.requestAirdrop(house.publicKey, LAMPORTS_PER_SOL).catch(() => undefined);
+    throw Object.assign(new Error("the devnet house is low on SOL; the finished run below has every link"), { status: 503 });
+  }
   await fundSandbox(trader.publicKey);
   const opened = await openCover({ trader: trader.publicKey, hours: 8, payout: 20, mode: "replay", distance: 0.077, sandbox: true });
   const tx = Transaction.from(Buffer.from(opened.transaction, "base64"));
