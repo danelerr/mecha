@@ -15,7 +15,6 @@ import {
   Disclosure,
   Glass,
   Pills,
-  Rule,
   Screen,
   SolanaMark,
   SwapText,
@@ -150,7 +149,6 @@ export function MechaFeatureCover() {
       <Text accessibilityRole="header" style={[T.page, { color: C.text }]}>
         Get paid if SOL touches your liquidation price
       </Text>
-      <Text style={[T.row, { color: C.steel, paddingTop: 4 }]}>Even if the price bounces back before your cover ends.</Text>
 
       <View style={{ paddingTop: 16 }}>
         <Pills<Source>
@@ -271,7 +269,7 @@ export function MechaFeatureCover() {
           </Text>
           {source === 'replay' ? (
             <Text style={[T.label, { color: C.steel }]}>
-              Replay: the 8 hours of 3 Dec play out in about 7 minutes, priced with data from before 07:00 UTC.
+              Replay: 8 hours play out in about 7 minutes.
             </Text>
           ) : null}
           {quote.error ? (
@@ -291,38 +289,6 @@ export function MechaFeatureCover() {
               value={hours}
             />
           ) : null}
-          <Rule />
-          <Disclosure
-            disabled={!quote.data}
-            label="How the price is set"
-            onToggle={() => setPricingOpen((o) => !o)}
-            open={pricingOpen}
-          >
-            {pricingOpen && quote.data ? (
-              <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
-                <DataRow label={`Chance SOL touches it in ${effectiveHours} h`} value={pct(quote.data.quotedProbability)} />
-                <DataRow label="How often this happened, past year" value={pct(quote.data.baseProbability)} />
-                <DataRow label="This week’s volatility vs the year" value={`×${quote.data.volRatio.toFixed(2)}`} />
-                <DataRow label="Price as % of payout" value={pct(quote.data.premium / quote.data.payout)} />
-              </Animated.View>
-            ) : null}
-          </Disclosure>
-          <Disclosure label="Rules" onToggle={() => setRulesOpen((o) => !o)} open={rulesOpen}>
-            {rulesOpen ? (
-              <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={{ gap: 8 }}>
-                <Text style={[T.row, { color: C.text }]}>
-                  Trigger: {source === 'replay' ? 'the replayed 1-minute lows of SOL on Binance' : 'the SOL mark price on Phoenix, checked every second'}.
-                </Text>
-                <Text style={[T.row, { color: C.text }]}>
-                  Your payout is held in an on-chain market (pm-AMM) and you claim it in your wallet when the window ends.
-                </Text>
-                <Text style={[T.row, { color: C.text }]}>Resolved by the Mecha keeper after the window ends. Trusted on devnet.</Text>
-                <Text style={[T.row, { color: C.text }]}>
-                  It pays on the price, not on your account: adding margin, funding or cross-margin can move your real liquidation.
-                </Text>
-              </Animated.View>
-            ) : null}
-          </Disclosure>
         </Glass>
       ) : null}
 
@@ -341,6 +307,42 @@ export function MechaFeatureCover() {
             {faucet.isPending ? 'Sending free test mUSDC…' : 'Need test mUSDC? Get it free'}
           </Text>
         </Pressable>
+      ) : null}
+
+      {liquidation ? (
+        <View style={{ paddingTop: 12 }}>
+        <Disclosure
+          disabled={!quote.data}
+          label="How the price is set"
+          onToggle={() => setPricingOpen((o) => !o)}
+          open={pricingOpen}
+        >
+          {pricingOpen && quote.data ? (
+            <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
+              <DataRow label={`Chance SOL touches it in ${effectiveHours} h`} value={pct(quote.data.quotedProbability)} />
+              <DataRow label="How often this happened, past year" value={pct(quote.data.baseProbability)} />
+              <DataRow label="This week’s volatility vs the year" value={`×${quote.data.volRatio.toFixed(2)}`} />
+              <DataRow label="Price as % of payout" value={pct(quote.data.premium / quote.data.payout)} />
+            </Animated.View>
+          ) : null}
+        </Disclosure>
+        <Disclosure label="Rules" onToggle={() => setRulesOpen((o) => !o)} open={rulesOpen}>
+          {rulesOpen ? (
+            <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={{ gap: 8 }}>
+              <Text style={[T.row, { color: C.text }]}>
+                Trigger: {source === 'replay' ? 'the replayed 1-minute lows of SOL on Binance' : 'the SOL mark price on Phoenix, checked every second'}.
+              </Text>
+              <Text style={[T.row, { color: C.text }]}>
+                Your payout is held in an on-chain market (pm-AMM) and you claim it in your wallet when the window ends.
+              </Text>
+              <Text style={[T.row, { color: C.text }]}>Resolved by the Mecha keeper after the window ends. Trusted on devnet.</Text>
+              <Text style={[T.row, { color: C.text }]}>
+                It pays on the price, not on your account: adding margin, funding or cross-margin can move your real liquidation.
+              </Text>
+            </Animated.View>
+          ) : null}
+        </Disclosure>
+        </View>
       ) : null}
 
       <View accessibilityLiveRegion="polite">
