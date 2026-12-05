@@ -1,35 +1,32 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { type Href, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
-import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { type Candle, type Cover, explorerTx, mechaApi } from '@/features/mecha/data-access/mecha-api'
-import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-base64'
+import { type Candle, type Cover, explorerTx, mechaApi, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
+import { useSignAndSend } from '@/features/mecha/data-access/use-sign-and-send'
 import {
   ActionButton,
-  Chip,
   Glass,
   Screen,
   SolanaMark,
   Stat,
+  StatusText,
   T,
   TextLink,
-  usePalette,
 } from '@/features/mecha/ui/instrument'
-import { friendlyError, musdc } from '@/features/mecha/ui/mecha-ui'
+import { clock, friendlyError, musdc, usd } from '@/features/mecha/ui/mecha-ui'
+import { usePalette } from '@/features/mecha/ui/theme'
 import { Sparkline } from '@/features/mecha/ui/sparkline'
-
-const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 // The keeper records "replay: <feed>, <ISO time of the recorded candle>" for a replay, or the live feed's name.
 function touchDetail(touch: NonNullable<Cover['touch']>): { when: string; t: number; source: string } {
   const replay = /^replay: (.+), (\d{4}-\d\d-\d\dT[\d:.]+Z)$/.exec(touch.source)
   if (replay)
     return { when: `${replay[2]!.slice(11, 16)} UTC`, t: Date.parse(replay[2]!), source: `${replay[1]}, replayed` }
-  return { when: time(touch.at), t: touch.at, source: touch.source }
+  return { when: clock(touch.at), t: touch.at, source: touch.source }
 }
 
 function left(ms: number): string {
@@ -37,15 +34,14 @@ function left(ms: number): string {
   return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min left` : `${min} min left`
 }
 
-// The state in a word or two, as a chip. Red only where the price is at the liquidation level; green once it
-// pays. A cover that resolved YES reads "Ready to claim" until the payout is in the wallet.
+// The state in a word or two. "Ready to claim" until the payout is in the wallet.
 function status(
   c: Cover,
   nowMs: number,
   claimed: boolean,
 ): { text: string; tone: 'violet' | 'liq' | 'up' } {
   if (c.resolved?.side === 'yes') {
-    const unclaimed = !claimed && (c.traderYes ?? 0) > 0
+    const unclaimed = !claimed && c.traderYes > 0
     return { text: unclaimed ? 'Ready to claim' : 'Paid out', tone: 'up' }
   }
   if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet' }
@@ -55,14 +51,14 @@ function status(
   return { text: 'Covering', tone: 'violet' }
 }
 
-// The same state as one plain sentence: what has happened and what happens next.
+// The state as a sentence: what happened and what comes next.
 function explain(c: Cover, nowMs: number, claimed: boolean): string {
   const level = c.level.toFixed(2)
   const pays = `${c.payout} mUSDC`
-  const until = time(c.endTs * 1000)
+  const until = clock(c.endTs * 1000)
   if (c.resolved?.side === 'yes') {
     const hit = (c.touch?.price ?? c.level).toFixed(2)
-    return !claimed && (c.traderYes ?? 0) > 0
+    return !claimed && c.traderYes > 0
       ? `SOL touched ${hit}, so the cover pays ${pays}. Claim it below.`
       : `SOL touched ${hit}. The ${pays} are in your wallet.`
   }
@@ -76,7 +72,7 @@ function explain(c: Cover, nowMs: number, claimed: boolean): string {
   return `If SOL touches ${level} before ${until}, you get ${pays}, even if it recovers.`
 }
 
-// How much of the window has gone by, eased between the four-second refreshes.
+// How much of the window has gone by, eased between refreshes.
 function TimeBar({ fraction }: { fraction: number }) {
   const C = usePalette()
   const w = useSharedValue(fraction)
@@ -111,7 +107,7 @@ function CoverRow({
   const C = usePalette()
   const s = status(cover, nowMs, !!claimed)
   const touch = cover.touch ? touchDetail(cover.touch) : null
-  const canClaim = cover.resolved?.side === 'yes' && (claimed || (cover.traderYes ?? 0) > 0)
+  const canClaim = cover.resolved?.side === 'yes' && (claimed || cover.traderYes > 0)
   const active = !cover.resolved && nowMs / 1000 < cover.endTs
   const span = cover.endTs * 1000 - cover.createdAt
   const elapsed = Math.min(1, Math.max(0, (nowMs - cover.createdAt) / span))
@@ -126,9 +122,9 @@ function CoverRow({
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
           <SolanaMark size={18} />
           <Text style={[T.strong, { color: C.text, flex: 1, fontVariant: ['tabular-nums'] }]}>
-            Solana under ${cover.level.toFixed(2)}
+            Solana under {usd(cover.level)}
           </Text>
-          <Chip tone={s.tone}>{s.text}</Chip>
+          <StatusText tone={s.tone}>{s.text}</StatusText>
         </View>
 
         <Text accessibilityLiveRegion="polite" style={[T.row, { color: C.text }]}>
@@ -168,7 +164,6 @@ function CoverRow({
         {touch ? <Text style={[T.label, { color: C.steel }]}>Source: {touch.source}</Text> : null}
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
-          {/* The API stores these as Solana Explorer links already. */}
           <TextLink label="Purchase tx" url={cover.buyTx} />
           <TextLink label="Settlement tx" url={cover.resolved?.tx} />
           <TextLink label="Market account" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
@@ -181,13 +176,11 @@ function CoverRow({
               <TextLink label="View claim transaction" url={explorerTx(claimed)} />
             </View>
           ) : (
-            <View style={{ flexDirection: 'row' }}>
-              <ActionButton
-                disabled={claiming}
-                label={claiming ? 'Claiming…' : `Claim ${musdc(cover.payout)}`}
-                onPress={onClaim}
-              />
-            </View>
+            <ActionButton
+              disabled={claiming}
+              label={claiming ? 'Claiming…' : `Claim ${musdc(cover.payout)}`}
+              onPress={onClaim}
+            />
           )
         ) : null}
       </Glass>
@@ -197,38 +190,21 @@ function CoverRow({
 
 export function MechaFeatureCovers() {
   const C = usePalette()
-  const wallet = useMobileWallet()
-  const { client } = useAppCluster()
+  const { account, connect } = useMobileWallet()
+  const signAndSend = useSignAndSend()
   const router = useRouter()
-  const { account, connect } = wallet
   const queryClient = useQueryClient()
   const [claimed, setClaimed] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
-  const covers = useQuery({
-    queryKey: ['covers', account?.address],
-    queryFn: () => mechaApi.covers(account!.address),
-    enabled: !!account,
-    refetchInterval: 4_000,
-  })
-  // The same price data the Cover screen charts, shared through the query cache.
-  const hasLive = !!covers.data?.some((c) => c.mode === 'live')
-  const replayChart = useQuery({ queryKey: ['chart', 'replay'], queryFn: () => mechaApi.chart('replay') })
-  const liveChart = useQuery({
-    queryKey: ['chart', 'phoenix'],
-    queryFn: () => mechaApi.chart('live'),
-    enabled: hasLive,
-  })
+  const covers = useCovers(account?.address)
+  const replayChart = useChart('replay')
+  const liveChart = useChart('live', !!covers.data?.some((c) => c.mode === 'live'))
 
   const claim = useMutation({
     mutationFn: async (market: string) => {
       const { transaction } = await mechaApi.claim(market, account!.address)
-      const signature = await signAndSendBase64({
-        account: account!,
-        client,
-        getTransactionSigner: wallet.getTransactionSigner,
-        transaction,
-      })
+      const signature = await signAndSend(transaction)
       return { market, signature }
     },
     onSuccess: ({ market, signature }) => {
@@ -238,15 +214,13 @@ export function MechaFeatureCovers() {
     onError: (e) => setError(friendlyError(e, 'claim the payout')),
   })
 
-  // Only covers that were bought: one opened but never signed has nothing to pay (the API filters too).
-  const list = (covers.data ?? []).filter((c) => c.buyTx || (c.traderYes ?? 0) > 0)
+  const list = covers.data ?? []
   const paidOut = list.filter((c) => c.resolved?.side === 'yes').reduce((sum, c) => sum + c.payout, 0)
   const cost = list.reduce((sum, c) => sum + c.premium, 0)
   const net = paidOut - cost
 
   return (
     <Screen>
-      {/* The total, laid out like the design's portfolio card, once there is something to total. */}
       {list.length ? (
         <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 24 }}>
           <View style={{ gap: 4 }}>
@@ -291,16 +265,12 @@ export function MechaFeatureCovers() {
       {!account ? (
         <Glass style={{ gap: 14 }}>
           <Text style={[T.body, { color: C.text }]}>Connect the wallet you bought covers with.</Text>
-          <View style={{ flexDirection: 'row' }}>
-            <ActionButton label="Connect wallet" onPress={() => connect().catch(() => undefined)} />
-          </View>
+          <ActionButton label="Connect wallet" onPress={() => connect().catch(() => undefined)} />
         </Glass>
       ) : covers.data && list.length === 0 ? (
         <Glass style={{ gap: 14 }}>
           <Text style={[T.body, { color: C.text }]}>No covers yet.</Text>
-          <View style={{ flexDirection: 'row' }}>
-            <ActionButton label="Open a cover" onPress={() => router.push('/cover' as Href)} />
-          </View>
+          <ActionButton label="Open a cover" onPress={() => router.push('/cover' as Href)} />
         </Glass>
       ) : null}
 

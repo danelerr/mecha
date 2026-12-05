@@ -1,21 +1,17 @@
-import { formatError } from '@/features/wallet/util/format-error'
-
-// Formatting and error wording shared by the Mecha screens. The visual parts live in instrument.tsx.
+// Formatting and error wording shared by the Mecha screens.
 
 const usdFormat = new Intl.NumberFormat('en-US', { currency: 'USD', style: 'currency' })
 const pctFormat = (digits: number) =>
   new Intl.NumberFormat('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits, style: 'percent' })
 
 export const usd = (x: number) => usdFormat.format(x)
-// A no-break space keeps an amount and its unit on one line.
-export const musdc = (x: number, digits = 0) => `${x.toFixed(digits)} mUSDC`
-// Intl writes a hyphen-minus; the typographic minus reads better next to figures.
+export const musdc = (x: number, digits = 0) => `${x.toFixed(digits)}\u00A0mUSDC`
 export const pct = (x: number, digits = 2) => pctFormat(digits).format(x).replace('-', '−')
+export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-// Turns a failure into a sentence that says what went wrong and what to do next. The raw error is logged
-// for debugging, never shown.
+// A failure as a sentence that says what to do next. The raw error goes to the log, never to the screen.
 export function friendlyError(error: unknown, action: string): string {
-  const raw = formatError(error)
+  const raw = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error)
   console.warn(`[mecha] ${action}:`, raw)
   if (/TimeoutException|Timed out waiting/i.test(raw)) {
     return `The wallet did not respond. Open your wallet app, then try to ${action} again.`
@@ -32,5 +28,6 @@ export function friendlyError(error: unknown, action: string): string {
   if (/insufficient|0x1\b|InsufficientBalance/i.test(raw)) {
     return 'Not enough test tokens. Tap “Get test tokens”, then try again.'
   }
+  if (/faucet/i.test(raw)) return raw.charAt(0).toUpperCase() + raw.slice(1) + '.'
   return `Unable to ${action}. Try again in a moment.`
 }

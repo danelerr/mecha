@@ -3,11 +3,9 @@ import { View } from 'react-native'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Polyline, Rect, Stop } from 'react-native-svg'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
-import { usePalette } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/theme'
 
-// A cover's price path at a glance, as in the design's asset cards: closes as a violet line over a violet
-// gradient, the level as a dashed red line over a red wash, and the touch as a red dot at the time and price
-// where it happened. Decorative next to the figures it summarises.
+// A cover's price path: closes, the level and the touch.
 export function Sparkline({
   candles,
   height = 56,

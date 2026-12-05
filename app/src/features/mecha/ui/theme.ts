@@ -1,18 +1,7 @@
-import { createMMKV } from 'react-native-mmkv'
-import { Uniwind, useUniwind } from 'uniwind'
+import { Appearance, useColorScheme } from 'react-native'
 
-// Two palettes for the same glass design. Light: a lavender field with frosted white cards, navy ink and one
-// violet for what is chosen or pressed, after the "Stock Trading app – Glassmorphism" community file. Dark: the
-// same field at night, a deep indigo with violet and blue light pooling in it and smoked glass cards. Red marks
-// liquidation only, in both.
-//
-// Contrast is measured where the text actually sits, including the chart's notes over the red wash under the
-// liquidation line. Light: accent 5.0:1 and liq 5.1:1 there, "Liquidation" 5.4:1; steel 5.3:1 and ink 10.9:1 on
-// #E4E4FF; edge 3.3:1 for outlines; white on the violet fill 6.0:1 and on the liq fill 5.8:1. Dark, on #0E0B1F:
-// ink 16.6:1, steel 7.6:1, accent 7.2:1, liq 6.9:1, up 11.0:1, and the notes 5.8–6.0:1 over the wash. The
-// fills are the same in both themes. Candles only need 3:1 against the field, which is why nothing is drawn
-// under them.
-//
+import { storage } from '@/features/mecha/data-access/storage'
+
 // `violet` and `liqFill` are fills under white text; `accent` and `liq` are those hues as text and lines.
 export type Palette = {
   scheme: 'light' | 'dark'
@@ -125,22 +114,17 @@ export const DARK: Palette = {
   },
 }
 
-// The palette for the current theme. Components read colors through this hook, not from a module constant, so
-// the React Compiler sees the theme as an input and repaints when it changes.
 export function usePalette(): Palette {
-  const { theme } = useUniwind()
-  return theme === 'dark' ? DARK : LIGHT
+  return useColorScheme() === 'dark' ? DARK : LIGHT
 }
 
-// The choice is kept on the phone. Until someone picks, the app follows the system's light or dark setting.
-const prefs = createMMKV({ id: 'mecha-prefs' })
-
+// Until someone picks a theme, the app follows the system's.
 export function initTheme() {
-  const saved = prefs.getString('theme')
-  Uniwind.setTheme(saved === 'dark' || saved === 'light' ? saved : 'system')
+  const saved = storage.getString('theme')
+  if (saved === 'dark' || saved === 'light') Appearance.setColorScheme(saved)
 }
 
 export function setScheme(scheme: 'light' | 'dark') {
-  prefs.set('theme', scheme)
-  Uniwind.setTheme(scheme)
+  storage.set('theme', scheme)
+  Appearance.setColorScheme(scheme)
 }

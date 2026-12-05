@@ -9,14 +9,13 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { createMMKV } from 'react-native-mmkv'
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg'
 
-import { ActionButton, Backdrop, T, usePalette } from '@/features/mecha/ui/instrument'
+import { storage } from '@/features/mecha/data-access/storage'
+import { ActionButton, Backdrop, T } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/theme'
 
-// Three screens that tell the story before the app asks for anything: the problem, how a cover answers it,
-// and how to try it. Shown once; the choice is kept on the device.
-const storage = createMMKV({ id: 'mecha' })
+// The welcome: the problem, how a cover answers it, how to try it. Shown once.
 const SEEN = 'onboarding-seen'
 
 export function useOnboarding() {
@@ -143,7 +142,7 @@ export function MechaOnboarding({ onDone }: { onDone: () => void }) {
           <Dot key={s.title} index={i} offset={offset} width={width} />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', paddingHorizontal: 24 }}>
+      <View style={{ paddingHorizontal: 24 }}>
         <ActionButton
           label={last ? 'Get started' : 'Next'}
           onPress={() => {

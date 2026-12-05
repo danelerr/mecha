@@ -21,16 +21,9 @@ import {
   withTiming,
 } from 'react-native-reanimated'
 
-import { usePalette } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/theme'
 
-// The chart's drawing layer, on the GPU through Skia. Labels, tags and the crosshair stay in React Native
-// above it. Candles stand on the field with nothing drawn under them, so they keep 3:1 against it; the last
-// price is a fixed dotted line, as exchanges mark it. Motion: one ring spreads from the level when the move
-// crosses it; under reduce motion it does not run.
-//
-// Zoom: `zoom` and `pan` are shared values set by the chart's gestures. The candles are rebuilt as three
-// paths on the UI thread for each frame of a pinch (positions spread out, bodies widen up to the slot), and
-// everything that moves is clipped to the plot.
+// The chart's drawing layer (Skia). Candles are rebuilt on the UI thread for each frame of a pinch.
 
 export type CandleGeo = {
   x: number
@@ -89,45 +82,23 @@ export function ChartCanvas({
   // Candles as three paths (wicks, solid bodies, hollow bodies) plus the touch candle, rebuilt per frame.
   // Each derived value reads zoom and pan itself: Reanimated re-runs a derived value only for the shared values
   // its own updater reads, not for ones read inside a helper it calls.
-  const bodyWidthAt = (z: number) => {
+  const draw = (kind: 'wicks' | 'solid' | 'hollow' | 'touch', z: number, p: number) => {
     'worklet'
-    return Math.min(bodyWidth * z, slot * z * 0.7)
-  }
-  const wicks = useDerivedValue(() => {
-    const z = zoom.get()
-    const p = pan.get()
+    const bw = Math.min(bodyWidth * z, slot * z * 0.7)
     const b = Skia.PathBuilder.Make()
     for (const c of candles) {
-      if (!c.touch) b.addRect(Skia.XYWHRect(p + c.x * z - 0.75, c.high, 1.5, Math.max(1, c.low - c.high)))
-    }
-    return b.detach()
-  })
-  const bodies = (hollow: boolean, z: number, p: number) => {
-    'worklet'
-    const bw = bodyWidthAt(z)
-    const b = Skia.PathBuilder.Make()
-    for (const c of candles) {
-      if (c.touch || c.up !== hollow) continue
-      b.addRRect(Skia.RRectXY(Skia.XYWHRect(p + c.x * z - bw / 2, c.bodyTop, bw, Math.max(2, c.bodyHeight)), 1.5, 1.5))
+      const keep = kind === 'touch' ? c.touch : !c.touch && (kind === 'wicks' || c.up === (kind === 'hollow'))
+      if (!keep) continue
+      const x = p + c.x * z
+      if (kind === 'wicks' || kind === 'touch') b.addRect(Skia.XYWHRect(x - 0.75, c.high, 1.5, Math.max(1, c.low - c.high)))
+      if (kind !== 'wicks') b.addRRect(Skia.RRectXY(Skia.XYWHRect(x - bw / 2, c.bodyTop, bw, Math.max(2, c.bodyHeight)), 1.5, 1.5))
     }
     return b.detach()
   }
-  const solid = useDerivedValue(() => bodies(false, zoom.get(), pan.get()))
-  const hollow = useDerivedValue(() => bodies(true, zoom.get(), pan.get()))
-  const touchCandle = candles.find((c) => c.touch)
-  const touchPath = useDerivedValue(() => {
-    const b = Skia.PathBuilder.Make()
-    if (touchCandle) {
-      const z = zoom.get()
-      const x = pan.get() + touchCandle.x * z
-      const bw = bodyWidthAt(z)
-      b.addRect(Skia.XYWHRect(x - 0.75, touchCandle.high, 1.5, Math.max(1, touchCandle.low - touchCandle.high)))
-      b.addRRect(
-        Skia.RRectXY(Skia.XYWHRect(x - bw / 2, touchCandle.bodyTop, bw, Math.max(2, touchCandle.bodyHeight)), 1.5, 1.5),
-      )
-    }
-    return b.detach()
-  })
+  const wicks = useDerivedValue(() => draw('wicks', zoom.get(), pan.get()))
+  const solid = useDerivedValue(() => draw('solid', zoom.get(), pan.get()))
+  const hollow = useDerivedValue(() => draw('hollow', zoom.get(), pan.get()))
+  const touchPath = useDerivedValue(() => draw('touch', zoom.get(), pan.get()))
   const lastX = useDerivedValue(() => pan.get() + (last?.x ?? 0) * zoom.get())
   const touchX = useDerivedValue(() => pan.get() + (touchPoint?.x ?? 0) * zoom.get())
   const plot = rect(0, 0, plotRight, height)

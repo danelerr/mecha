@@ -6,12 +6,10 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 
-import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
-import { explorerTx, mechaApi, type PhoenixPosition } from '@/features/mecha/data-access/mecha-api'
-import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-base64'
+import { explorerTx, mechaApi, type PhoenixPosition, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
+import { useSignAndSend } from '@/features/mecha/data-access/use-sign-and-send'
 import {
   ActionButton,
-  Chip,
   CONTROL_R,
   DataRow,
   Disclosure,
@@ -21,11 +19,12 @@ import {
   Screen,
   SolanaMark,
   SwapText,
+  StatusText,
   T,
   TextLink,
-  usePalette,
 } from '@/features/mecha/ui/instrument'
-import { friendlyError, musdc, pct, usd } from '@/features/mecha/ui/mecha-ui'
+import { clock, friendlyError, musdc, pct, usd } from '@/features/mecha/ui/mecha-ui'
+import { usePalette } from '@/features/mecha/ui/theme'
 import { WickChart } from '@/features/mecha/ui/wick-chart'
 
 // A 10x long opened on 3 Dec 2026 at 07:00 UTC, when SOL was 67.74, liquidates about 7.7% lower.
@@ -33,12 +32,9 @@ const DEMO_LEVERAGE_DISTANCE = 0.077
 const WINDOWS = [4, 8, 24]
 const PAYOUTS = [10, 20, 50]
 
-type Source = 'replay' | 'phoenix'
+type Source = 'replay' | 'live'
 type Result = { text: string; link?: string }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
-// A section of the ticket, as a short label: the screen is one order ticket, not a wizard.
 function Section({ title }: { title: string }) {
   const C = usePalette()
   return (
@@ -50,10 +46,9 @@ function Section({ title }: { title: string }) {
 
 export function MechaFeatureCover() {
   const C = usePalette()
-  const wallet = useMobileWallet()
-  const { client } = useAppCluster()
+  const signAndSend = useSignAndSend()
   const router = useRouter()
-  const { account, connect } = wallet
+  const { account, connect } = useMobileWallet()
 
   const [source, setSource] = useState<Source>('replay')
   const [phoenixWallet, setPhoenixWallet] = useState('')
@@ -64,24 +59,20 @@ export function MechaFeatureCover() {
   const [playKey, setPlayKey] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
 
-  const replays = useQuery({ queryKey: ['replays'], queryFn: mechaApi.replays })
-  const chart = useQuery({
-    queryKey: ['chart', source],
-    queryFn: () => mechaApi.chart(source === 'replay' ? 'replay' : 'live'),
-  })
+  const chart = useChart(source)
   const phoenix = useMutation({ mutationFn: (authority: string) => mechaApi.phoenix(authority) })
 
-  const replay = replays.data?.[0]
-  const mark = source === 'replay' ? replay?.open : phoenix.data?.mark
-  const entry = source === 'replay' ? replay?.open : picked?.entryPrice
+  const replayOpen = source === 'replay' ? chart.data?.candles[0]?.o : undefined
+  const mark = source === 'replay' ? replayOpen : phoenix.data?.mark
+  const entry = source === 'replay' ? replayOpen : picked?.entryPrice
   const liquidation =
-    source === 'replay' ? replay && +(replay.open * (1 - DEMO_LEVERAGE_DISTANCE)).toFixed(2) : picked?.liquidationPrice
+    source === 'replay' ? replayOpen && +(replayOpen * (1 - DEMO_LEVERAGE_DISTANCE)).toFixed(2) : picked?.liquidationPrice
   const distance = mark && liquidation && picked?.side !== 'short' ? (mark - liquidation) / mark : undefined
   const effectiveHours = source === 'replay' ? 8 : hours
 
   const quote = useQuery({
     queryKey: ['quote', source, distance?.toFixed(4), effectiveHours, payout],
-    queryFn: () => mechaApi.quote(distance!, effectiveHours, payout, source === 'replay' ? 'replay' : 'live'),
+    queryFn: () => mechaApi.quote(distance!, effectiveHours, payout, source),
     enabled: !!distance && distance > 0 && distance < 0.5,
   })
 
@@ -91,16 +82,12 @@ export function MechaFeatureCover() {
       const opened = await mechaApi.openCover({
         trader: account.address,
         distance,
+        level: source === 'live' ? liquidation : undefined,
         hours: effectiveHours,
         payout,
-        mode: source === 'replay' ? 'replay' : 'live',
+        mode: source,
       })
-      const signature = await signAndSendBase64({
-        account,
-        client,
-        getTransactionSigner: wallet.getTransactionSigner,
-        transaction: opened.transaction,
-      })
+      const signature = await signAndSend(opened.transaction)
       await mechaApi.reportBuy(opened.cover.market, signature).catch(() => undefined)
       return { cover: opened.cover, signature }
     },
@@ -127,16 +114,9 @@ export function MechaFeatureCover() {
 
   const premium = quote.data?.premium
 
-  // A cover still running, for the banner at the top. Shares its cache with My covers.
-  const mine = useQuery({
-    queryKey: ['covers', account?.address],
-    queryFn: () => mechaApi.covers(account!.address),
-    enabled: !!account,
-    refetchInterval: 4_000,
-  })
-  const active = mine.data?.find(
-    (c) => !c.resolved && (c.buyTx || (c.traderYes ?? 0) > 0) && c.endTs * 1000 > mine.dataUpdatedAt,
-  )
+  // A cover still running, for the banner at the top.
+  const mine = useCovers(account?.address)
+  const active = mine.data?.find((c) => !c.resolved && c.endTs * 1000 > mine.dataUpdatedAt)
 
   const action = !account
     ? { label: 'Connect wallet to cover', onPress: connectWallet, disabled: false }
@@ -168,7 +148,6 @@ export function MechaFeatureCover() {
         </Pressable>
       ) : null}
 
-      {/* The position, as an exchange shows it: asset and leverage, the price, the liquidation level. */}
       <View style={{ gap: 2, paddingTop: 4 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
           <SolanaMark size={20} />
@@ -180,7 +159,6 @@ export function MechaFeatureCover() {
                 : 'Your Phoenix position'}
           </Text>
         </View>
-        {/* Says which price this is, so the replay's entry is not read as today's price. */}
         <Text style={[T.label, { color: C.steel }]}>
           {source === 'replay' ? 'Replay of 3 Dec: entry at 07:00 UTC' : picked ? 'Entry price, from Phoenix' : ' '}
         </Text>
@@ -193,7 +171,7 @@ export function MechaFeatureCover() {
       </View>
 
       <Section title="Position" />
-      <View style={{ flexDirection: 'row', paddingTop: 12 }}>
+      <View style={{ paddingTop: 12 }}>
         <Pills<Source>
           label="Position"
           onChange={(v) => {
@@ -202,13 +180,13 @@ export function MechaFeatureCover() {
           }}
           options={[
             { value: 'replay', label: '3 Dec replay' },
-            { value: 'phoenix', label: 'Phoenix' },
+            { value: 'live', label: 'Phoenix' },
           ]}
           value={source}
         />
       </View>
 
-      {source === 'phoenix' ? (
+      {source === 'live' ? (
         <Glass style={{ gap: 12, marginTop: 20 }}>
           <Text nativeID="phoenix-wallet-label" style={[T.row, { color: C.steel }]}>
             Phoenix wallet address
@@ -224,16 +202,14 @@ export function MechaFeatureCover() {
             style={[T.body, styles.field, { backgroundColor: C.surfaceSoft, borderColor: C.edge, color: C.text }]}
             value={phoenixWallet}
           />
-          <View style={{ flexDirection: 'row' }}>
-            <ActionButton
-              disabled={!phoenixWallet.trim() || phoenix.isPending}
-              label={phoenix.isPending ? 'Reading Phoenix…' : 'Read positions'}
-              onPress={() => {
-                setPicked(null)
-                phoenix.mutate(phoenixWallet.trim())
-              }}
-            />
-          </View>
+          <ActionButton
+            disabled={!phoenixWallet.trim() || phoenix.isPending}
+            label={phoenix.isPending ? 'Reading Phoenix…' : 'Read positions'}
+            onPress={() => {
+              setPicked(null)
+              phoenix.mutate(phoenixWallet.trim())
+            }}
+          />
           <Text style={[T.label, { color: C.steel }]}>Read-only, from Phoenix on mainnet. Nothing is signed.</Text>
           <View accessibilityLiveRegion="polite">
             {phoenix.error ? (
@@ -256,7 +232,7 @@ export function MechaFeatureCover() {
                     {selected ? <View style={[styles.radioDot, { backgroundColor: C.accent }]} /> : null}
                   </View>
                   <Text style={[T.strong, { color: C.text, flex: 1 }]}>Solana (SOL) {p.side}</Text>
-                  <Chip tone="liq">{`Liquidation ${p.liquidationPrice.toFixed(2)}`}</Chip>
+                  <StatusText tone="liq">{`Liquidation ${p.liquidationPrice.toFixed(2)}`}</StatusText>
                 </Pressable>
               )
             })}
@@ -287,7 +263,7 @@ export function MechaFeatureCover() {
       ) : null}
 
       <Section title="Payout (mUSDC)" />
-      <View style={{ flexDirection: 'row', paddingTop: 12 }}>
+      <View style={{ paddingTop: 12 }}>
         <Pills<number>
           label="Payout in mUSDC"
           onChange={setPayout}
@@ -308,7 +284,7 @@ export function MechaFeatureCover() {
           In the replay, the 8 hours of 3 Dec play out in about 7 minutes.
         </Text>
       ) : null}
-      {source === 'phoenix' ? (
+      {source === 'live' ? (
         <View style={{ paddingTop: 12 }}>
           <Pills<number>
             label="Cover window"
@@ -319,7 +295,6 @@ export function MechaFeatureCover() {
         </View>
       ) : null}
 
-      {/* The price, laid out like the design's portfolio card. */}
       <Glass style={{ gap: 12, marginTop: 12 }}>
         <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <View style={{ gap: 2 }}>
@@ -357,11 +332,11 @@ export function MechaFeatureCover() {
         </Disclosure>
       </Glass>
 
-      <View style={{ flexDirection: 'row', paddingTop: 16 }}>
+      <View style={{ paddingTop: 16 }}>
         <ActionButton disabled={action.disabled} label={action.label} onPress={action.onPress} />
       </View>
       {account ? (
-        <View style={{ flexDirection: 'row', paddingTop: 10 }}>
+        <View style={{ paddingTop: 10 }}>
           <ActionButton
             disabled={faucet.isPending}
             label={faucet.isPending ? 'Sending test tokens…' : 'Get test tokens'}

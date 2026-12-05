@@ -24,26 +24,11 @@ import { scheduleOnRN } from 'react-native-worklets'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
 import { ChartCanvas } from '@/features/mecha/ui/chart-canvas'
-import { CONTROL_R, MOTION, PAGE_X, T, usePalette } from '@/features/mecha/ui/instrument'
+import { CONTROL_R, MOTION, PAGE_X, T } from '@/features/mecha/ui/instrument'
+import { usePalette } from '@/features/mecha/ui/theme'
 import { usd } from '@/features/mecha/ui/mecha-ui'
 
-// A position chart, edge to edge: candles, a price axis on the right, the entry as a dashed line, the
-// liquidation level as a red line over a red wash, and tags on the axis for entry, last price and liquidation.
-// Falling candles are solid and rising ones hollow, so the fall carries the weight; the candle that crossed
-// the level is red and glows. The drawing itself is on the GPU (chart-canvas.tsx); this file lays out the
-// labels, tags and crosshair above it.
-//
-// Motion: on first view (and whenever `playKey` changes) the candles are drawn one by one, the last-price tag
-// riding along, and the wash flashes as the move crosses the level. Holding a finger on the chart shows a
-// crosshair with that candle's time and close. Under reduce motion the chart is drawn whole and nothing flashes.
-//
-// Zoom: pinch to zoom in on time, around the fingers; drag sideways to move while zoomed; double tap to zoom 2x
-// around the tapped moment and back out. The zoom runs on the UI thread (Reanimated shared values read by the Skia layer and the
-// time labels), so it follows the fingers without going through React.
-//
-// The story: when the move touches the level, a note under the low says what the cover pays there, and once the
-// whole move is drawn a note at the end says where the price came back to. Read together with the red line,
-// the chart explains the product without the text around it.
+// Candle chart: Skia draws in chart-canvas.tsx; this file lays out the labels, tags, notes and gestures.
 
 const AXIS = 64
 const TAG_H = 20
@@ -232,7 +217,7 @@ export function WickChart({
     pan.set(withTiming(0, MOTION.slide))
     setZoomed(false)
   }
-  // Double tap zooms 2x around the tapped moment, and back out: zoom with one finger, without a pinch.
+  // Double tap zooms 2x around the tapped moment and back out.
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
     onActivate: (e) => {
@@ -253,8 +238,8 @@ export function WickChart({
     const left = Math.min(Math.max(0, x - NOTE_W / 2), right.get() - NOTE_W)
     return { opacity: x >= 0 && x <= right.get() ? 1 : 0, transform: [{ translateX: left }] }
   })
-  // The recovery note sits over the hole the fall leaves, its right edge just before the first candle that got
-  // back to the final price: below the entry line, above the fall, clear of the candles on both sides.
+  // The recovery note's right edge sits just before the first candle back at the final price, over the gap the
+  // fall leaves.
   const lastClose = n ? candles[n - 1]!.c : 0
   const backIndex = n ? candles.findIndex((c, i) => i > lowIndex && c.h >= lastClose) : -1
   const anchorIndex = backIndex > 0 ? backIndex : n - 1
@@ -280,12 +265,10 @@ export function WickChart({
   const bodyW = Math.max(2, slot * 0.6)
   const cx = (i: number) => x0 + i * slot + slot / 2
 
-  const lowestIndex = lows.indexOf(Math.min(...lows))
-  const lowest = candles[lowestIndex]!
+  const lowest = candles[lowIndex]!
   const last = candles[n - 1]!
   const current = candles[Math.max(0, shown - 1)]!
   const touchedLevel = level !== undefined && lowest.l <= level
-  // Came back above the level after touching it: the case a cover settled at expiry would not pay.
   const recovered = touchedLevel && level !== undefined && last.c > level && shown >= n
   const noteTop = y(entry ?? max) + 8
   const ticks = niceTicks(lo, hi)
@@ -369,16 +352,13 @@ export function WickChart({
               ))}
 
               {level !== undefined ? (
-                <>
-                  <Text style={[T.axis, { color: C.liq, left: PAGE_X, position: 'absolute', top: y(level) - 20 }]}>
-                    Liquidation
-                  </Text>
-                </>
+                <Text style={[T.axis, { color: C.liq, left: PAGE_X, position: 'absolute', top: y(level) - 20 }]}>
+                  Liquidation
+                </Text>
               ) : null}
 
-              {shown > lowestIndex ? (
+              {shown > lowIndex ? (
                 <Animated.View
-                  entering={FadeIn.duration(250)}
                   pointerEvents="none"
                   style={[{ left: 0, position: 'absolute', top: y(lowest.l) + 6, width: NOTE_W }, lowStyle]}
                 >
@@ -401,7 +381,6 @@ export function WickChart({
 
               {recovered ? (
                 <Animated.View
-                  entering={FadeIn.duration(400)}
                   pointerEvents="none"
                   style={[{ left: 0, position: 'absolute', top: noteTop, width: NOTE_W }, endStyle]}
                 >
