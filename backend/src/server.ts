@@ -11,7 +11,7 @@ import { liveQuote, pushDownTo } from "./market.js";
 import { markPrice, traderAccount } from "./phoenix.js";
 import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
-import { startKeeper } from "./keeper.js";
+import { replayPlayMs, startKeeper } from "./keeper.js";
 import { loadReplay, type ReplayPath } from "./replay.js";
 
 const PORT = Number(process.env.MECHA_PORT ?? 8787);
@@ -91,10 +91,9 @@ async function marketStatus(cover: CoverRecord) {
   const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
   // What the trader holds now: YES tokens before a claim, none after.
   const traderYes = m ? await tokenBalance(new PublicKey(cover.trader), m.yesMint) : 0;
-  return {
-    ...cover,
-    traderYes,
-  };
+  // When the replay's last recorded minute plays, so the app's replay clock matches the keeper's.
+  const playEndsAt = cover.mode === "replay" ? cover.createdAt + replayPlayMs(cover) : undefined;
+  return { ...cover, traderYes, playEndsAt };
 }
 
 type Handler = (url: URL, req: IncomingMessage) => Promise<unknown>;
