@@ -3,6 +3,25 @@
 Every run below used test tokens (mUSDC) on Solana devnet. The house is
 `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq`. Each cover is its own pm-AMM market; the trader holds YES.
 
+## 5 December 2026, four attempts to cheat, answered on chain
+
+`backend/scripts/try-to-cheat.ts`, market `2J52U61B2EshmdDGuQmNrWPBiE5C5xes4XAdLUTQfo1D` (seeded at 1% with
+50 mUSDC by the house), trader `2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW`. Each attempt was sent with the
+preflight simulation off, so the program's answer is on chain. Full output in `backend/results/attacks-2026-12-05.json`.
+
+- [The trader buys cover](https://explorer.solana.com/tx/2KrhgHoyV8DsxH9B5iG3ttYuvSx6WvnbbsQNfPfuxceExiVKuaxN4vfpeVvgd5PCU58pHafiQmLor1ZnBjmvkAyC?cluster=devnet): allowed.
+- [The house resolves before the end](https://explorer.solana.com/tx/5y5C6bg7AfPxEz8xZraxne1MdieXg6oDoR8JQM3KuHtA8k3wgArS7vs9btukkN5n1wXXDMFwqnUsiqTrxxaG7HcX?cluster=devnet):
+  rejected, `MarketNotExpired` (6003).
+- [The trader, not the creator, resolves it](https://explorer.solana.com/tx/2T35VsMGbzYxYpyGRg2i8Goo73f5cGtcFwm1WE9dsCEtXBPEDjS3DUKL4ofCejnKNqMYgrxxVdnBbLxjkQKnsp6j?cluster=devnet):
+  rejected, `Unauthorized` (6008).
+- [The house pulls all its liquidity](https://explorer.solana.com/tx/4zGJRd4dQ85M4y4mogU4qTtErKjgQeyoPEjyDnWQsH8evxsv5c2NYcWPUps3UnQ2ns6KsphPk9WtfxWRg94s7nKq?cluster=devnet): allowed.
+- [The trader buys more cover after that](https://explorer.solana.com/tx/4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6?cluster=devnet):
+  rejected, `InsufficientLiquidity` (6004).
+- [The house resolves NO after the end](https://explorer.solana.com/tx/2uXTJFGCvXRiByKeTsJHadt9avtSCjjeWgR1Trk7uJPYgp2Qs1bFpnzwDmeBFUDUvqhVvLMeGipaZc7VD3BrYoq1?cluster=devnet): allowed.
+- [The trader claims on the losing cover](https://explorer.solana.com/tx/YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR?cluster=devnet):
+  the program does not refuse it; its log reads "Settled: 0 USDC paid, 6477560 losing burned". The trader's mUSDC
+  balance is the same before and after.
+
 ## 5 December 2026, test keypair: the touch published on chain
 
 `backend/scripts/e2e-replay.ts`, trader `2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW`, market

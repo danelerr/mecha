@@ -11,10 +11,12 @@ export const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ
 export const MUSDC_FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet";
 export const PHOENIX_API = "https://perp-api.phoenix.trade";
 
+// The variable holds the path of a keypair file or, on a host without files, the keypair's JSON array itself.
 export function loadKeypair(envVar: string): Keypair {
-  const file = process.env[envVar];
-  if (!file) throw new Error(`Set ${envVar} to the path of a devnet-only keypair file`);
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(file, "utf8"))));
+  const value = process.env[envVar]?.trim();
+  if (!value) throw new Error(`Set ${envVar} to the path of a devnet-only keypair file, or its JSON array`);
+  const json = value.startsWith("[") ? value : readFileSync(value, "utf8");
+  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(json)));
 }
 
 export function devnetClient(signer: Keypair) {

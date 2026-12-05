@@ -1,5 +1,6 @@
 // Mecha API for the Android app (devnet). The house keypair creates and funds cover markets and runs the
 // keeper; the trader's wallet only signs the buy and claim transactions this server returns, on the phone.
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
@@ -14,7 +15,7 @@ import { CoverStore, type CoverRecord } from "./covers.js";
 import { replayPlayMs, startKeeper } from "./keeper.js";
 import { loadReplay, type ReplayPath } from "./replay.js";
 
-const PORT = Number(process.env.MECHA_PORT ?? 8787);
+const PORT = Number(process.env.PORT ?? process.env.MECHA_PORT ?? 8787); // PORT: set by hosts such as Render
 const POOL_MULTIPLE = 10;
 const REPLAY = "sol-2026-12-03";
 const REPLAY_DURATION_SECS = 420;
@@ -27,7 +28,12 @@ const MAX_PAYOUT = 50;
 const UNSIGNED_WINDOW_MS = 10 * 60_000;
 const UNSIGNED_PER_WALLET = 3;
 const UNSIGNED_TOTAL = 10;
+// The judges' page (/try) runs a replay cover with no wallet: the server's own test keypair buys it and the
+// keeper claims it. One run plays at a time (a second visitor watches the same one), with a daily cap.
+const SANDBOX_REPLAY_SECS = 330; // pm-AMM markets last over 300 s
+const SANDBOX_RUNS_PER_DAY = 40;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
+const sandboxTrader = process.env.MECHA_SANDBOX_KEYPAIR ? loadKeypair("MECHA_SANDBOX_KEYPAIR") : null;
 const { connection, client } = devnetClient(house);
 const store = new CoverStore();
 
@@ -103,6 +109,108 @@ async function marketStatus(cover: CoverRecord) {
   return { ...cover, traderYes, playEndsAt };
 }
 
+// Opens a cover market for a trader and returns the unsigned buy transaction for the trader to sign.
+// mode "replay" plays a recorded wick over a few minutes instead of watching the live Phoenix mark.
+interface CoverRequest {
+  trader: PublicKey;
+  hours: number;
+  payout: number;
+  mode: "live" | "replay";
+  level?: number;
+  distance?: number;
+  durationSecs?: number;
+  sandbox?: boolean;
+}
+
+async function openCover(r: CoverRequest) {
+  const { trader, hours, payout, mode } = r;
+  if ((await tokenBalance(house.publicKey, MUSDC)) < payout * POOL_MULTIPLE) {
+    throw Object.assign(new Error("the devnet house is out of test mUSDC"), { status: 503 });
+  }
+  const replay = mode === "replay" ? loadReplay(REPLAY) : null;
+  const startPrice = replay ? replay.open : await markPrice("SOL");
+  // A live cover takes the position's own liquidation price when the app sends it, so the level covered is
+  // the one the app showed even if the mark has moved since.
+  const level = !replay && r.level ? Number(r.level) : +(startPrice * (1 - Number(r.distance))).toFixed(4);
+  const distance = (startPrice - level) / startPrice;
+  if (!(distance > 0 && distance < 0.5)) throw Object.assign(new Error("level must be 0–50% under the price"), { status: 400 });
+  const price = estimatePrice(await pricingCandles(replay), { distance, hours });
+  const durationSecs =
+    mode === "replay" ? (r.sandbox ? SANDBOX_REPLAY_SECS : REPLAY_DURATION_SECS) : Math.round(Number(r.durationSecs ?? hours * 3600));
+
+  const created = await client.send.createMarket({
+    name: `SOL<=${level.toFixed(2)} ${mode === "replay" ? "replay" : `${hours}h`}`,
+    durationSecs,
+    initialPriceBps: Math.round(Math.max(price.quotedProbability, MIN_SEED_PRICE) * 10_000),
+    depositUsdc: payout * POOL_MULTIPLE,
+  });
+  const market = new PublicKey(created.marketPda);
+  const push = await pushDownTo(client, market, price.quotedProbability);
+  const q = await liveQuote(client, market, payout, SIGNING_SECS);
+  const premiumMicro = Math.ceil(q.premium * 1e6);
+  const tx = await buildBuyCoverTx(connection, client, market, trader, premiumMicro, Math.floor(payout * 0.99 * 1e6));
+  const m = (await client.fetchMarket(market))!;
+
+  const cover: CoverRecord = {
+    market: created.marketPda,
+    trader: trader.toBase58(),
+    mode,
+    replay: replay?.name,
+    level,
+    startPrice,
+    hours,
+    payout,
+    premium: premiumMicro / 1e6,
+    quotedProbability: price.quotedProbability,
+    createdAt: Date.now(),
+    endTs: Number(m.endTs.toString()),
+    sandbox: r.sandbox || undefined,
+  };
+  store.put(cover);
+  return {
+    cover,
+    fairProbability: price.fairProbability,
+    createTx: explorerTx(created.signature),
+    pushDownTx: push && explorerTx(push.sig),
+    transaction: tx,
+  };
+}
+
+// Tops up the sandbox wallet: test mUSDC from the pm-AMM faucet and a little devnet SOL from the house.
+async function fundSandbox(wallet: PublicKey) {
+  if ((await tokenBalance(wallet, MUSDC)) < 2) {
+    await fetch(MUSDC_FAUCET, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: wallet.toBase58() }) });
+  }
+  if ((await connection.getBalance(wallet)) < 0.05 * LAMPORTS_PER_SOL) {
+    const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: house.publicKey, toPubkey: wallet, lamports: 0.1 * LAMPORTS_PER_SOL }));
+    await sendAndConfirmTransaction(connection, tx, [house]);
+  }
+}
+
+const sandboxCovers = () => store.all().filter((c) => c.sandbox).sort((a, b) => b.createdAt - a.createdAt);
+// A run is still playing until its payout is claimed (or it resolved without one), for at most 15 minutes.
+const playing = (c: CoverRecord) => !c.claimTx && c.resolved?.side !== "no" && Date.now() - c.createdAt < 15 * 60_000;
+
+let starting: Promise<string> | null = null;
+async function startSandboxRun(trader: typeof house): Promise<string> {
+  await fundSandbox(trader.publicKey);
+  const opened = await openCover({ trader: trader.publicKey, hours: 8, payout: 20, mode: "replay", distance: 0.077, sandbox: true });
+  const tx = Transaction.from(Buffer.from(opened.transaction, "base64"));
+  tx.partialSign(trader);
+  const sig = await connection.sendRawTransaction(tx.serialize());
+  await connection.confirmTransaction(sig, "confirmed");
+  opened.cover.buyTx = explorerTx(sig);
+  store.put(opened.cover);
+  return opened.cover.market;
+}
+
+// The latest run of the attack script (scripts/try-to-cheat.ts), for the judges' page.
+function latestAttacks(): unknown {
+  if (!existsSync("results")) return null;
+  const files = readdirSync("results").filter((f) => /^attacks-.*\.json$/.test(f)).sort();
+  return files.length ? JSON.parse(readFileSync(`results/${files[files.length - 1]}`, "utf8")) : null;
+}
+
 type Handler = (url: URL, req: IncomingMessage) => Promise<unknown>;
 
 const routes: Record<string, Handler> = {
@@ -167,55 +275,7 @@ const routes: Record<string, Handler> = {
     if (recentUnsigned.filter((c) => c.trader === trader.toBase58()).length >= UNSIGNED_PER_WALLET) {
       throw Object.assign(new Error("this wallet has covers waiting for a signature, approve one or try again in a few minutes"), { status: 429 });
     }
-    if ((await tokenBalance(house.publicKey, MUSDC)) < payout * POOL_MULTIPLE) {
-      throw Object.assign(new Error("the devnet house is out of test mUSDC"), { status: 503 });
-    }
-
-    const replay = mode === "replay" ? loadReplay(REPLAY) : null;
-    const startPrice = replay ? replay.open : await markPrice("SOL");
-    // A live cover takes the position's own liquidation price when the app sends it, so the level covered is
-    // the one the app showed even if the mark has moved since.
-    const level = !replay && body.level ? Number(body.level) : +(startPrice * (1 - Number(body.distance))).toFixed(4);
-    const distance = (startPrice - level) / startPrice;
-    if (!(distance > 0 && distance < 0.5)) throw Object.assign(new Error("level must be 0–50% under the price"), { status: 400 });
-    const price = estimatePrice(await pricingCandles(replay), { distance, hours });
-    const durationSecs = mode === "replay" ? REPLAY_DURATION_SECS : Math.round(Number(body.durationSecs ?? hours * 3600));
-
-    const created = await client.send.createMarket({
-      name: `SOL<=${level.toFixed(2)} ${mode === "replay" ? "replay" : `${hours}h`}`,
-      durationSecs,
-      initialPriceBps: Math.round(Math.max(price.quotedProbability, MIN_SEED_PRICE) * 10_000),
-      depositUsdc: payout * POOL_MULTIPLE,
-    });
-    const market = new PublicKey(created.marketPda);
-    const push = await pushDownTo(client, market, price.quotedProbability);
-    const q = await liveQuote(client, market, payout, SIGNING_SECS);
-    const premiumMicro = Math.ceil(q.premium * 1e6);
-    const tx = await buildBuyCoverTx(connection, client, market, trader, premiumMicro, Math.floor(payout * 0.99 * 1e6));
-    const m = (await client.fetchMarket(market))!;
-
-    const cover: CoverRecord = {
-      market: created.marketPda,
-      trader: trader.toBase58(),
-      mode,
-      replay: replay?.name,
-      level,
-      startPrice,
-      hours,
-      payout,
-      premium: premiumMicro / 1e6,
-      quotedProbability: price.quotedProbability,
-      createdAt: Date.now(),
-      endTs: Number(m.endTs.toString()),
-    };
-    store.put(cover);
-    return {
-      cover,
-      fairProbability: price.fairProbability,
-      createTx: explorerTx(created.signature),
-      pushDownTx: push && explorerTx(push.sig),
-      transaction: tx,
-    };
+    return openCover({ trader, hours, payout, mode, level: body.level, distance: body.distance, durationSecs: body.durationSecs });
   },
 
   // The app reports the buy it signed. Without a signature (the wallet sent the buy but closed before answering),
@@ -256,6 +316,27 @@ const routes: Record<string, Handler> = {
     return { transaction: await buildClaimTx(connection, client, new PublicKey(market), new PublicKey(trader)) };
   },
 
+  // The judges' page: starts a replay cover bought by the server's test wallet, or joins the one playing.
+  "POST /sandbox": async () => {
+    if (!sandboxTrader) throw Object.assign(new Error("the judges' sandbox is not set up on this server"), { status: 503 });
+    const current = sandboxCovers()[0];
+    if (current && playing(current)) return { market: current.market, joined: true };
+    if (starting) return { market: await starting, joined: true };
+    if (sandboxCovers().filter((c) => Date.now() - c.createdAt < 24 * 3_600_000).length >= SANDBOX_RUNS_PER_DAY) {
+      throw Object.assign(new Error("the sandbox has run its daily number of times; the finished run below has every link"), { status: 429 });
+    }
+    starting = startSandboxRun(sandboxTrader).finally(() => (starting = null));
+    return { market: await starting, joined: false };
+  },
+
+  // The latest sandbox run, playing or finished, so the page can show it on arrival.
+  "GET /sandbox/latest": async () => {
+    const c = sandboxCovers()[0];
+    return c ? { ...(await marketStatus(c)), claimTx: c.claimTx, playing: playing(c) } : null;
+  },
+
+  "GET /attacks": async () => latestAttacks(),
+
   // Devnet only: test mUSDC from the pm-AMM faucet and a little devnet SOL for fees.
   "POST /faucet": async (_url, req) => {
     const { wallet } = await readJson(req);
@@ -278,6 +359,10 @@ const routes: Record<string, Handler> = {
 createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "OPTIONS") return send(res, 204, null);
+  if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/try")) {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" });
+    return res.end(readFileSync("web/try.html"));
+  }
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return send(res, 404, { error: "not found" });
   try {
@@ -289,5 +374,5 @@ createServer(async (req, res) => {
   }
 }).listen(PORT, () => {
   console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`);
-  startKeeper(client, connection, house, store);
+  startKeeper(client, connection, house, store, { sandboxTrader });
 });

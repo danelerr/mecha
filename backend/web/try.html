@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mecha · judge it without a wallet</title>
+<meta name="description" content="Watch a Mecha cover pay on a real SOL wick, on Solana devnet, with every transaction linked.">
+<style>
+  :root {
+    --bg: #0E0B1F; --text: #EDEAFF; --steel: #A6A2C4; --accent: #A88BFF; --candle: #9F85F7;
+    --liq: #FF6B6B; --liq-wash: rgba(255, 107, 107, 0.10); --up: #4ADE9B; --rule: rgba(255, 255, 255, 0.10);
+    --surface: rgba(255, 255, 255, 0.05);
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--text); }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 20px 64px; }
+  header { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 20px; border-bottom: 1px solid var(--rule); }
+  header strong { font-size: 20px; letter-spacing: 0.01em; }
+  header span { color: var(--steel); font-size: 14px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 32px 0 8px; font-weight: 700; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--steel); margin: 44px 0 12px; font-weight: 600; }
+  p { margin: 0 0 12px; }
+  .lede { font-size: 18px; max-width: 640px; }
+  a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  a:hover { text-decoration: underline; }
+  .num { font-variant-numeric: tabular-nums; }
+  .chart { margin-top: 24px; background: var(--surface); border: 1px solid var(--rule); border-radius: 12px; padding: 12px 8px 4px; }
+  svg { display: block; width: 100%; height: auto; }
+  .readout { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--rule); border: 1px solid var(--rule); border-radius: 12px; overflow: hidden; margin-top: 12px; }
+  .readout div { background: var(--bg); padding: 12px 14px; }
+  .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .readout small { color: var(--steel); font-size: 13px; }
+  .liq { color: var(--liq); }
+  .up { color: var(--up); }
+  button.plate { margin-top: 20px; width: 100%; padding: 16px; border: 0; border-radius: 12px; background: #fff; color: #0E0B1F; font: 700 17px system-ui, sans-serif; cursor: pointer; }
+  button.plate:disabled { background: rgba(255, 255, 255, 0.18); color: var(--text); cursor: default; }
+  .note { color: var(--steel); font-size: 14px; margin-top: 10px; }
+  ol.steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  ol.steps li { display: grid; grid-template-columns: 28px 1fr auto; gap: 12px; align-items: baseline; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  ol.steps li.wait { opacity: 0.45; }
+  ol.steps .n { font-variant-numeric: tabular-nums; color: var(--steel); }
+  ol.steps .what b { display: block; font-weight: 600; }
+  ol.steps .what span { font-size: 14px; color: var(--steel); }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 14px 0; border-bottom: 1px solid var(--rule); vertical-align: baseline; }
+  td + td { padding-left: 16px; text-align: right; white-space: nowrap; }
+  td .err { display: block; font-size: 14px; color: var(--liq); font-variant-numeric: tabular-nums; }
+  dl { margin: 0; border-top: 1px solid var(--rule); }
+  dl div { padding: 14px 0; border-bottom: 1px solid var(--rule); }
+  dt { font-weight: 600; }
+  dd { margin: 4px 0 0; }
+  code { font: 14px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--surface); padding: 2px 6px; border-radius: 4px; }
+  footer { margin-top: 48px; color: var(--steel); font-size: 14px; }
+  #error { color: var(--liq); margin-top: 12px; min-height: 1.5em; }
+  @media (max-width: 560px) { h1 { font-size: 25px; } .readout b { font-size: 18px; } td + td { white-space: normal; } }
+</style>
+</head>
+<body>
+<main>
+  <header><strong>Mecha</strong><span>Solana devnet · test tokens only</span></header>
+
+  <h1>Watch a cover pay on a real wick</h1>
+  <p class="lede">Mecha is cover for a perp position's liquidation price. It pays if SOL touches the level while
+    the cover is open, even when the price bounces back. Below, a test wallet on our server buys one on the
+    3&nbsp;December wick. You need no wallet; every step links to the Solana explorer.</p>
+
+  <div class="chart"><svg id="chart" viewBox="0 0 700 280" role="img" aria-label="SOL price on 3 December 2026, 07:00 to 15:00 UTC, with the liquidation level of a 10x long"></svg></div>
+  <div class="readout">
+    <div><small>Replay clock, 3 Dec</small><b id="clock">07:00 UTC</b></div>
+    <div><small>Lowest so far</small><b id="lowest">67.74</b></div>
+    <div><small>Liquidation level</small><b class="liq">62.52</b></div>
+  </div>
+
+  <button class="plate" id="run">Replay the wick and buy a cover</button>
+  <p class="note" id="runNote">A 10x long opened at 67.74 is liquidated at 62.52. The cover pays 20&nbsp;mUSDC for
+    about 0.28. pm-AMM markets last over five minutes, so the full cycle takes about six.</p>
+  <p id="error" role="status"></p>
+
+  <ol class="steps" id="steps" aria-live="polite"></ol>
+
+  <h2>Try to cheat it</h2>
+  <p>Each attempt below was sent to devnet with the client-side check turned off, so the pm-AMM program itself
+    answered it on chain: three were rejected, and the claim on a losing cover paid nothing. Run them again with
+    <code>npx tsx scripts/try-to-cheat.ts</code>.</p>
+  <table id="attacks"><tr><td>Loading…</td><td></td></tr></table>
+
+  <h2>What you have to trust</h2>
+  <dl>
+    <div><dt>Not the payout</dt><dd>The cover is the YES side of its own pm-AMM market, backed by the market's
+      collateral. In step 2 the house pulls all its liquidity before the touch, and step 5 still pays.</dd></div>
+    <div><dt>The trigger, for now</dt><dd>Our keeper decides the touch from its price source and publishes it on
+      chain the moment it sees it (step 3), before the market can be resolved. Production needs an oracle and an
+      independent keeper.</dd></div>
+  </dl>
+
+  <h2>The rest</h2>
+  <dl>
+    <div><dt>The Android app</dt><dd>The same cover from your own wallet (Solflare through Mobile Wallet
+      Adapter), on a Phoenix position read from that wallet or on this replay.</dd></div>
+    <div><dt>Code, pricing and limits</dt><dd><a href="https://github.com/danelerr/mecha">github.com/danelerr/mecha</a>
+      · <a href="https://github.com/danelerr/mecha/blob/main/docs/EVIDENCE.md">every devnet run</a></dd></div>
+  </dl>
+
+  <footer>Devnet only, with test mUSDC. A parametric derivative, not insurance. Built for the Solana Perps and
+    Prediction Markets hackathon, December 2026.</footer>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const W = 700, H = 280, PAD = { l: 8, r: 64, t: 14, b: 26 };
+const LEVEL = 62.52, ENTRY = 67.74;
+let candles = [], run = null, timer = null;
+// A finished run (5 December 2026), shown until this server has one of its own.
+const TX = (s) => `https://explorer.solana.com/tx/${s}?cluster=devnet`;
+const SAMPLE = {
+  sample: true, playing: false, premium: 0.2766, createdAt: Date.parse("2026-12-05T17:47:10Z"),
+  buyTx: TX("ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7"),
+  frozen: { price: 63.36, tx: TX("2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ") },
+  touch: { price: 62.35, source: "replay: Binance SOLUSDT 1m candles, 2026-12-03T12:10:00.000Z", tx: TX("4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54") },
+  resolved: { side: "yes", at: Date.parse("2026-12-05T17:53:30Z"), tx: TX("4gUsvHpDJgHY6PQ6ecXeuRZujhf7mn1pSsfjJfAwYH1kCSPEWbt7k5vrTvgLiD5mTbDx72mNy6Hcqz1266hTnGiw") },
+  claimTx: TX("3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x"),
+};
+
+const utc = (ms) => new Date(ms).toISOString().slice(11, 16) + " UTC";
+const cents = (x) => (Math.ceil(x * 100) / 100).toFixed(2);
+const link = (url, label = "View") => (url && url.startsWith("http") ? `<a href="${url}" target="_blank" rel="noopener">${label}</a>` : "");
+
+function progress(c) {
+  if (!c || !c.playEndsAt) return 1;
+  if (!c.playing && c.resolved) return 1;
+  return Math.min(1, Math.max(0, (Date.now() - c.createdAt) / (c.playEndsAt - c.createdAt)));
+}
+
+function drawChart(p) {
+  if (!candles.length) return;
+  const lo = Math.min(...candles.map((c) => c.l), LEVEL) - 0.4, hi = Math.max(...candles.map((c) => c.h), ENTRY) + 0.3;
+  const x = (i) => PAD.l + ((i + 0.5) / candles.length) * (W - PAD.l - PAD.r);
+  const y = (v) => PAD.t + ((hi - v) / (hi - lo)) * (H - PAD.t - PAD.b);
+  const shown = Math.max(1, Math.round(p * candles.length));
+  const bw = Math.max(3, ((W - PAD.l - PAD.r) / candles.length) * 0.6);
+  let s = `<rect x="${PAD.l}" y="${y(LEVEL)}" width="${W - PAD.l - PAD.r}" height="${H - PAD.b - y(LEVEL)}" fill="rgba(255,107,107,0.10)"/>`;
+  s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(ENTRY)}" y2="${y(ENTRY)}" stroke="rgba(255,255,255,0.35)" stroke-dasharray="4 4"/>`;
+  s += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(LEVEL)}" y2="${y(LEVEL)}" stroke="#FF6B6B" stroke-width="1.5"/>`;
+  for (let i = 0; i < shown; i++) {
+    const c = candles[i], touch = c.l <= LEVEL, color = touch ? "#FF6B6B" : "#9F85F7";
+    s += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(c.h)}" y2="${y(c.l)}" stroke="${color}" stroke-width="1.2"/>`;
+    const top = y(Math.max(c.o, c.c)), h = Math.max(1.5, Math.abs(y(c.o) - y(c.c)));
+    s += `<rect x="${x(i) - bw / 2}" y="${top}" width="${bw}" height="${h}" fill="${c.c >= c.o ? "none" : color}" stroke="${color}"/>`;
+  }
+  const last = candles[shown - 1];
+  const tag = (v, fill, text, label) =>
+    `<rect x="${W - PAD.r + 6}" y="${y(v) - 10}" width="56" height="20" rx="3" fill="${fill}"/><text x="${W - PAD.r + 34}" y="${y(v) + 4}" text-anchor="middle" font-size="12" font-weight="600" fill="${text}" font-family="system-ui" style="font-variant-numeric:tabular-nums">${label}</text>`;
+  s += tag(ENTRY, "rgba(255,255,255,0.12)", "#EDEAFF", ENTRY.toFixed(2));
+  s += tag(LEVEL, "#C42525", "#FFFFFF", LEVEL.toFixed(2));
+  if (Math.abs(y(last.c) - y(ENTRY)) > 22 && Math.abs(y(last.c) - y(LEVEL)) > 22) s += tag(last.c, "#6C47D6", "#FFFFFF", last.c.toFixed(2));
+  for (let hh = 7; hh <= 15; hh += 2) {
+    const i = candles.findIndex((c) => new Date(c.t).getUTCHours() === hh && new Date(c.t).getUTCMinutes() === 0);
+    if (i >= 0) s += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle" font-size="12" fill="#A6A2C4" font-family="system-ui">${String(hh).padStart(2, "0")}:00</text>`;
+  }
+  $("chart").innerHTML = s;
+  const step = candles[1].t - candles[0].t, span = candles[candles.length - 1].t + step - candles[0].t;
+  $("clock").textContent = utc(candles[0].t + p * span);
+  $("lowest").textContent = Math.min(...candles.slice(0, shown).map((c) => c.l)).toFixed(2);
+}
+
+function renderSteps(c) {
+  const touchTime = c && c.touch && /(\d{4}-\d\d-\d\dT[\d:.]+Z)$/.exec(c.touch.source);
+  const steps = [
+    { done: c && c.buyTx, what: "Cover bought", detail: c ? `20 mUSDC of cover for ${cents(c.premium)} mUSDC, signed by the server's test wallet` : "20 mUSDC of cover for about 0.28", tx: c && c.buyTx },
+    { done: c && c.frozen, what: "House stops selling", detail: c && c.frozen ? `At ${c.frozen.price.toFixed(2)}, within 1.5% of the level: it pulls all its liquidity` : "When the price comes within 1.5% of the level", tx: c && c.frozen && c.frozen.tx },
+    { done: c && c.touch, what: "Touch published on chain", detail: c && c.touch ? `${c.touch.price.toFixed(2)}${touchTime ? ", the " + utc(Date.parse(touchTime[1])) + " candle" : ""}: a memo with the price, level, time and source` : "A memo with the price, level, time and source", tx: c && c.touch && c.touch.tx },
+    { done: c && c.resolved, what: "Market resolved", detail: c && c.resolved ? `${c.resolved.side.toUpperCase()}, after the window ends` : "After the window ends; pm-AMM allows nothing earlier", tx: c && c.resolved && c.resolved.tx },
+    { done: c && c.claimTx, what: "Payout claimed", detail: c && c.claimTx ? "The payout reaches the buyer's wallet, though the house pulled its liquidity in step 2" : "The buyer redeems the YES tokens for mUSDC", tx: c && c.claimTx },
+  ];
+  $("steps").innerHTML = steps
+    .map((s, i) => `<li class="${s.done ? "" : "wait"}"><span class="n">${i + 1}</span><span class="what"><b>${s.what}</b><span>${s.detail}</span></span><span>${link(s.tx)}</span></li>`)
+    .join("");
+}
+
+function render() {
+  const p = run ? progress(run) : 1;
+  drawChart(p);
+  renderSteps(run);
+  const btn = $("run");
+  if (run && run.playing) {
+    btn.disabled = true;
+    btn.textContent = run.touch ? "Touched · resolving after the window" : "Replay playing";
+    $("runNote").textContent = `Started ${Math.round((Date.now() - run.createdAt) / 1000)} s ago. You can leave the page; the run finishes on chain without it.`;
+  } else {
+    btn.disabled = false;
+    btn.textContent = run && !run.sample ? "Replay it again with a new cover" : "Replay the wick and buy a cover";
+    if (run && run.sample) $("runNote").textContent = "Below: a run recorded on 5 December, every step linked. Press the button to watch a new one live; it takes about six minutes, because pm-AMM markets last over five.";
+    else if (run && run.claimTx) $("runNote").textContent = `Last run finished at ${utc(run.resolved ? run.resolved.at : run.createdAt)}, with every step linked below.`;
+  }
+}
+
+async function getJson(path, opts) {
+  const res = await fetch(path, opts);
+  const body = await res.json();
+  if (!res.ok) throw new Error(body && body.error ? body.error : `HTTP ${res.status}`);
+  return body;
+}
+
+async function refresh() {
+  try { run = (await getJson("/sandbox/latest")) || SAMPLE; $("error").textContent = ""; }
+  catch (e) { $("error").textContent = "Could not reach the Mecha API: " + e.message; }
+  render();
+  clearTimeout(timer);
+  timer = setTimeout(refresh, run && run.playing ? 2000 : 15000);
+}
+
+$("run").addEventListener("click", async () => {
+  const btn = $("run");
+  btn.disabled = true;
+  btn.textContent = "Opening a market and buying the cover…";
+  $("error").textContent = "";
+  try { await getJson("/sandbox", { method: "POST" }); }
+  catch (e) { $("error").textContent = e.message; }
+  refresh();
+});
+
+function renderAttacks(a) {
+  if (!a || !a.attempts) { $("attacks").innerHTML = "<tr><td>No attack run recorded on this server yet.</td><td></td></tr>"; return; }
+  $("attacks").innerHTML = a.attempts
+    .map((t) => {
+      const m = /Error Code: (\w+)\. Error Number: (\d+)/.exec(t.error) || /^(\w+) \((\d+)\)/.exec(t.error);
+      const why = m ? `${m[1]} (${m[2]})` : t.error;
+      return `<tr><td>${t.attack}<span class="err">${t.rejected ? t.outcome || "Rejected on chain: " + why : "Accepted"}</span></td><td>${link(t.explorer)}</td></tr>`;
+    })
+    .join("") + `<tr><td>Run of ${a.date}, market ${a.market.slice(0, 4)}…${a.market.slice(-4)}</td><td>${link(a.legitimateBuy, "The allowed buy")}</td></tr>`;
+}
+
+(async () => {
+  try { candles = (await getJson("/chart?mode=replay")).candles; } catch (e) { $("error").textContent = "Could not load the chart: " + e.message; }
+  renderAttacks(await getJson("/attacks").catch(() => null));
+  refresh();
+  setInterval(() => { if (run && run.playing) drawChart(progress(run)); }, 500);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Render blueprint for the Mecha API, keeper and judges' page (devnet only).
+# The three secrets are set in the Render dashboard, never in this file: the house and sandbox values are the
+# JSON arrays of devnet-only keypairs, and MECHA_DEVNET_RPC is a dedicated devnet RPC URL.
+services:
+  - type: web
+    name: mecha-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci --include=dev
+    startCommand: npm run serve
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: MECHA_HOUSE_KEYPAIR
+        sync: false
+      - key: MECHA_SANDBOX_KEYPAIR
+        sync: false
+      - key: MECHA_DEVNET_RPC
+        sync: false

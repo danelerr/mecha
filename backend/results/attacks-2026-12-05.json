@@ -1,0 +1,43 @@
+{
+  "date": "2026-12-05",
+  "market": "2J52U61B2EshmdDGuQmNrWPBiE5C5xes4XAdLUTQfo1D",
+  "createMarket": "https://explorer.solana.com/tx/5XZ3oXiS2wRSP7bP8TPmvGyRXQ2tJrNkAjr3N9S7RwMnYNs6QHxTveMcPjiawTZ2vg9VpowMp2yxYrQQq4c9R34y?cluster=devnet",
+  "legitimateBuy": "https://explorer.solana.com/tx/2KrhgHoyV8DsxH9B5iG3ttYuvSx6WvnbbsQNfPfuxceExiVKuaxN4vfpeVvgd5PCU58pHafiQmLor1ZnBjmvkAyC?cluster=devnet",
+  "houseStopsSelling": "https://explorer.solana.com/tx/4zGJRd4dQ85M4y4mogU4qTtErKjgQeyoPEjyDnWQsH8evxsv5c2NYcWPUps3UnQ2ns6KsphPk9WtfxWRg94s7nKq?cluster=devnet",
+  "resolveNo": "https://explorer.solana.com/tx/2uXTJFGCvXRiByKeTsJHadt9avtSCjjeWgR1Trk7uJPYgp2Qs1bFpnzwDmeBFUDUvqhVvLMeGipaZc7VD3BrYoq1?cluster=devnet",
+  "attempts": [
+    {
+      "attack": "The house resolves the market before the cover window ends",
+      "expected": "rejected: pm-AMM lets even the creator resolve only after the market ends",
+      "signature": "5y5C6bg7AfPxEz8xZraxne1MdieXg6oDoR8JQM3KuHtA8k3wgArS7vs9btukkN5n1wXXDMFwqnUsiqTrxxaG7HcX",
+      "explorer": "https://explorer.solana.com/tx/5y5C6bg7AfPxEz8xZraxne1MdieXg6oDoR8JQM3KuHtA8k3wgArS7vs9btukkN5n1wXXDMFwqnUsiqTrxxaG7HcX?cluster=devnet",
+      "rejected": true,
+      "error": "AnchorError thrown in programs/pm_amm/src/instructions/resolve_market.rs:32. Error Code: MarketNotExpired. Error Number: 6003. Error Message: Market has not expired yet."
+    },
+    {
+      "attack": "A wallet that did not create the market resolves it",
+      "expected": "rejected: only the market's creator can resolve it",
+      "signature": "2T35VsMGbzYxYpyGRg2i8Goo73f5cGtcFwm1WE9dsCEtXBPEDjS3DUKL4ofCejnKNqMYgrxxVdnBbLxjkQKnsp6j",
+      "explorer": "https://explorer.solana.com/tx/2T35VsMGbzYxYpyGRg2i8Goo73f5cGtcFwm1WE9dsCEtXBPEDjS3DUKL4ofCejnKNqMYgrxxVdnBbLxjkQKnsp6j?cluster=devnet",
+      "rejected": true,
+      "error": "market. Error Code: Unauthorized. Error Number: 6008. Error Message: Unauthorized."
+    },
+    {
+      "attack": "A trader buys cover after the house stopped selling, with the price at the level",
+      "expected": "rejected: no liquidity is left to buy from",
+      "signature": "4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6",
+      "explorer": "https://explorer.solana.com/tx/4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6?cluster=devnet",
+      "rejected": true,
+      "error": "AnchorError thrown in programs/pm_amm/src/instructions/swap.rs:144. Error Code: InsufficientLiquidity. Error Number: 6004. Error Message: Insufficient liquidity or balance."
+    },
+    {
+      "attack": "A trader claims a payout on a cover that lost",
+      "expected": "pays nothing: the cover's YES tokens are worth nothing after a NO",
+      "signature": "YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR",
+      "explorer": "https://explorer.solana.com/tx/YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR?cluster=devnet",
+      "rejected": true,
+      "error": "Settled: 0 USDC paid, 6477560 losing burned, accounts closed",
+      "outcome": "Paid nothing on chain: the program settled 0 mUSDC and burned 6.48 losing tokens"
+    }
+  ]
+}

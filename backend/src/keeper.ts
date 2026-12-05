@@ -10,6 +10,7 @@ import { withdrawAll } from "./market.js";
 import { markPrice } from "./phoenix.js";
 import { loadReplay, replayLowBetween } from "./replay.js";
 import { explorerTx } from "./config.js";
+import { buildClaimTx } from "./tx.js";
 
 export const FREEZE_BUFFER = 0.015; // stop selling once the price is within 1.5% of the barrier
 export const CLOSE_BEFORE_END_SECS = 25;
@@ -68,9 +69,10 @@ export function startKeeper(
   connection: Connection,
   house: Keypair,
   store: CoverStore,
-  log = console.log,
+  { sandboxTrader = null, log = console.log }: { sandboxTrader?: Keypair | null; log?: (msg: string) => void } = {},
 ) {
   let busy = false;
+  const claimTries = new Map<string, number>();
 
   async function step(cover: CoverRecord) {
     const now = Date.now();
@@ -123,6 +125,25 @@ export function startKeeper(
       const sig = await client.send.resolveMarket(market, side);
       cover.resolved = { side, tx: explorerTx(sig), at: now };
       log(`[keeper] resolved ${cover.market} ${side.toUpperCase()}`);
+      store.put(cover);
+      return;
+    }
+
+    // A cover bought for the judges' page is claimed by the server's test wallet as soon as it pays, so the
+    // cycle ends on chain even if nobody is watching.
+    const tries = claimTries.get(cover.market) ?? 0;
+    if (cover.resolved?.side === "yes" && cover.sandbox && !cover.claimTx && sandboxTrader && tries < 3) {
+      claimTries.set(cover.market, tries + 1);
+      try {
+        const tx = Transaction.from(Buffer.from(await buildClaimTx(connection, client, market, sandboxTrader.publicKey), "base64"));
+        tx.partialSign(sandboxTrader);
+        const sig = await connection.sendRawTransaction(tx.serialize());
+        await connection.confirmTransaction(sig, "confirmed");
+        cover.claimTx = explorerTx(sig);
+        log(`[keeper] sandbox cover ${cover.market} claimed`);
+      } catch (e) {
+        log(`[keeper] sandbox claim of ${cover.market} failed: ${String((e as Error).message).slice(0, 120)}`);
+      }
       store.put(cover);
       return;
     }

@@ -27,6 +27,8 @@ export interface CoverRecord {
   lowest?: PricePoint;
   resolved?: { side: "yes" | "no"; tx?: string; at: number };
   houseSettleTx?: string;
+  sandbox?: boolean; // bought for the judges' page by the server's own test wallet, which also claims
+  claimTx?: string; // the sandbox wallet's claim
 }
 
 const FILE = process.env.MECHA_COVERS_FILE ?? "data/covers.json";

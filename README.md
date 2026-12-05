@@ -16,6 +16,35 @@ test tokens.** Phoenix is only read, never traded.
   <img src="docs/screens/4-covers.png" width="250" alt="My covers: a cover that touched the level and paid out">
 </p>
 
+## For judges: check it in a few minutes, no wallet needed
+
+**Watch one pay.** The judges' page, [JUDGES_URL/try](JUDGES_URL/try), has one button: a test wallet on our server
+buys a cover on the replayed 3 December wick, and the page links each step as it lands on devnet (bought, house
+stops selling, touch published on chain, resolved, claimed). It takes about six minutes, because pm-AMM markets
+last over five. A finished run is under [Evidence](#evidence-devnet).
+
+**Try to cheat it.** Four attempts sent to devnet with the client-side check turned off, so the pm-AMM program
+answered each one on chain (`backend/scripts/try-to-cheat.ts`, 5 December 2026):
+
+| Attempt | What the program did |
+|---|---|
+| The house resolves the market before the cover window ends | [Rejected: MarketNotExpired (6003)](https://explorer.solana.com/tx/5y5C6bg7AfPxEz8xZraxne1MdieXg6oDoR8JQM3KuHtA8k3wgArS7vs9btukkN5n1wXXDMFwqnUsiqTrxxaG7HcX?cluster=devnet) |
+| A wallet that did not create the market resolves it | [Rejected: Unauthorized (6008)](https://explorer.solana.com/tx/2T35VsMGbzYxYpyGRg2i8Goo73f5cGtcFwm1WE9dsCEtXBPEDjS3DUKL4ofCejnKNqMYgrxxVdnBbLxjkQKnsp6j?cluster=devnet) |
+| A trader buys cover after the house stopped selling, with the price at the level | [Rejected: InsufficientLiquidity (6004)](https://explorer.solana.com/tx/4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6?cluster=devnet) |
+| A trader claims a payout on a cover that lost | [Paid 0 mUSDC and burned the 6.48 losing tokens](https://explorer.solana.com/tx/YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR?cluster=devnet) |
+
+Not even the house can resolve early, nobody else can resolve, nobody can buy once the price is at the level, and
+a cover that lost pays nothing.
+
+**The hackathon's criteria, and where to see each one:**
+
+| Criterion | Where |
+|---|---|
+| A real user and problem | A trader holding a leveraged SOL long on Phoenix who can't watch the screen tonight; [The problem](#the-problem) |
+| A working end-to-end demo | The judges' page above; [Evidence](#evidence-devnet) for every devnet run, including from the Android app |
+| A reason it belongs on Solana | [Why Solana](#why-solana) and [Why pm-AMM](#why-pm-amm) |
+| Quality of execution | The attempts above, `npm test` in `backend/`, and [What we measured](#what-we-measured) |
+
 ## The problem
 
 A 10x long on SOL is liquidated by a 7.7% drop. On 3 December 2026, starting at 07:00 UTC, SOL fell from
@@ -91,6 +120,25 @@ trader's buy and claim cost 5,000 lamports each, 0.00001 SOL for the whole cover
 mUSDC. Each step confirms in seconds, so a trader can buy cover right before closing the app. The wallet signs
 on the phone through Mobile Wallet Adapter, positions are read from Phoenix, and every cover settles as a pm-AMM
 outcome token.
+
+## Why pm-AMM
+
+Each cover is a one-off market: one level, one window, from minutes to a day. What that needs from a market:
+
+- **A price from one deposit, at any moment.** An order book would need someone quoting every cover's market for
+  its whole life. pm-AMM prices from the house's single deposit.
+- **A payout fixed when you buy.** A parimutuel pool sets the payout from the pool sizes at the close, so the
+  trader would not know what a touch pays. A pm-AMM YES token pays 1 mUSDC if YES wins.
+- **Made for outcome tokens that expire.** A constant-product AMM is made for assets with no end date, and LMSR
+  keeps the same depth to the last second. pm-AMM's liquidity shrinks with the square root of the time left (we
+  measured it, see [What we measured](#what-we-measured)), so by design the pool risks less as expiry nears, when
+  one tick can decide the market.
+- **The rules on chain.** Resolution only after the end and only by the creator, and a payout backed by the
+  market's collateral: the attempts in [For judges](#for-judges-check-it-in-a-few-minutes-no-wallet-needed) show
+  both.
+
+What it costs us, also measured: pm-AMM won't seed under 1%, so the house buys NO down to the quote; the stored
+reserves lag the liquidity until the next accrual, so the API models them; and pulling liquidity is not a lock.
 
 ## The app
 
@@ -229,9 +277,12 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 
 ## What was built when
 
-The idea, the market research and a throwaway pm-AMM spike were done before the hackathon (24 November 2026).
-They are not in this repo. This repo was started on 2 December 2026, and all code here was written during
-the hackathon.
+Before the hackathon (24 November 2026): the idea, the market research and a throwaway pm-AMM spike. They are
+not in this repo.
+
+During the hackathon: everything in this repo. The first commit is `53e5e5e`, on 2 December 2026 at 16:53
+(UTC−4); `git log --date=short --format=%ad | sort | uniq -c` lists the commits per day. The app started from
+Solana Mobile's `expo-kit-wallet` template (Apache-2.0).
 
 ## License
 
