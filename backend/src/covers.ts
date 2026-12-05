@@ -23,7 +23,7 @@ export interface CoverRecord {
   endTs: number; // unix seconds, market expiry
   buyTx?: string;
   frozen?: PricePoint & { tx: string | null; reason: "near-barrier" | "closing" };
-  touch?: PricePoint;
+  touch?: PricePoint & { tx?: string; memoTries?: number }; // tx: the memo that published the touch on chain
   lowest?: PricePoint;
   resolved?: { side: "yes" | "no"; tx?: string; at: number };
   houseSettleTx?: string;

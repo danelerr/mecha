@@ -3,7 +3,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { devnetClient, explorerTx, loadKeypair, MUSDC_FAUCET } from "./config.js";
+import { devnetClient, explorerTx, loadKeypair, MUSDC, MUSDC_FAUCET } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
 import { estimatePrice } from "./pricing.js";
 import { MIN_SEED_PRICE, quoteCover, seededPool } from "./amm.js";
@@ -20,6 +20,13 @@ const REPLAY = "sol-2026-12-03";
 const REPLAY_DURATION_SECS = 420;
 // Time allowed to approve the buy in the wallet: the premium is quoted on the pool as it will be then.
 const SIGNING_SECS = 60;
+// A cover's market is opened and funded by the house before the trader signs. These caps keep anyone from
+// locking the house's mUSDC in markets nobody buys: covers still waiting for a signature, per wallet and in
+// total, over the last few minutes.
+const MAX_PAYOUT = 50;
+const UNSIGNED_WINDOW_MS = 10 * 60_000;
+const UNSIGNED_PER_WALLET = 3;
+const UNSIGNED_TOTAL = 10;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
 const { connection, client } = devnetClient(house);
 const store = new CoverStore();
@@ -150,7 +157,19 @@ const routes: Record<string, Handler> = {
     const hours = Number(body.hours ?? 8);
     const payout = Number(body.payout ?? 20);
     const mode: "live" | "replay" = body.mode === "replay" ? "replay" : "live";
-    if (!(payout > 0 && payout <= 100)) throw Object.assign(new Error("payout must be between 0 and 100 mUSDC"), { status: 400 });
+    if (!(payout > 0 && payout <= MAX_PAYOUT)) {
+      throw Object.assign(new Error(`payout must be between 0 and ${MAX_PAYOUT} mUSDC`), { status: 400 });
+    }
+    const recentUnsigned = store.all().filter((c) => !c.buyTx && Date.now() - c.createdAt < UNSIGNED_WINDOW_MS);
+    if (recentUnsigned.length >= UNSIGNED_TOTAL) {
+      throw Object.assign(new Error("too many covers are waiting for a signature, try again in a few minutes"), { status: 429 });
+    }
+    if (recentUnsigned.filter((c) => c.trader === trader.toBase58()).length >= UNSIGNED_PER_WALLET) {
+      throw Object.assign(new Error("this wallet has covers waiting for a signature, approve one or try again in a few minutes"), { status: 429 });
+    }
+    if ((await tokenBalance(house.publicKey, MUSDC)) < payout * POOL_MULTIPLE) {
+      throw Object.assign(new Error("the devnet house is out of test mUSDC"), { status: 503 });
+    }
 
     const replay = mode === "replay" ? loadReplay(REPLAY) : null;
     const startPrice = replay ? replay.open : await markPrice("SOL");
@@ -270,5 +289,5 @@ createServer(async (req, res) => {
   }
 }).listen(PORT, () => {
   console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`);
-  startKeeper(client, house, store);
+  startKeeper(client, connection, house, store);
 });

@@ -195,6 +195,7 @@ function CoverRow({
               </Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
                 <TextLink label="Purchase" url={cover.buyTx} />
+                <TextLink label="Touch, on chain" url={cover.touch?.tx} />
                 <TextLink label="Settlement" url={cover.resolved?.tx} />
                 <TextLink label="Market" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
               </View>

@@ -51,7 +51,17 @@ export function MechaFeatureCover() {
   const [result, setResult] = useState<Result | null>(null)
 
   const chart = useChart(source)
-  const phoenix = useMutation({ mutationFn: (authority: string) => mechaApi.phoenix(authority) })
+  const phoenix = useMutation({
+    mutationFn: (authority: string) => mechaApi.phoenix(authority),
+    // Phoenix keeps one position per market, so there is at most one SOL position to pick.
+    onSuccess: (data) => setPicked(data.positions.find((p) => p.symbol === 'SOL') ?? null),
+  })
+  // The wallet connected here is the one a trader uses on Phoenix, so it is read without typing an address.
+  const readPhoenix = (authority: string) => {
+    setPhoenixWallet(authority)
+    setPicked(null)
+    phoenix.mutate(authority)
+  }
 
   const replayOpen = source === 'replay' ? chart.data?.candles[0]?.o : undefined
   const mark = source === 'replay' ? replayOpen : phoenix.data?.mark
@@ -156,6 +166,7 @@ export function MechaFeatureCover() {
           onChange={(v) => {
             setSource(v)
             setResult(null)
+            if (v === 'live' && account && !phoenixWallet) readPhoenix(account.address)
           }}
           options={[
             { value: 'replay', label: '3 Dec replay' },
@@ -184,12 +195,22 @@ export function MechaFeatureCover() {
           <ActionButton
             disabled={!phoenixWallet.trim() || phoenix.isPending}
             label={phoenix.isPending ? 'Reading Phoenix…' : 'Read my positions'}
-            onPress={() => {
-              setPicked(null)
-              phoenix.mutate(phoenixWallet.trim())
-            }}
+            onPress={() => readPhoenix(phoenixWallet.trim())}
           />
-          <Text style={[T.label, { color: C.steel }]}>Read-only, from Phoenix on mainnet. Nothing is signed.</Text>
+          {account && phoenixWallet.trim() !== account.address ? (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={() => readPhoenix(account.address)}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+            >
+              <Text style={[T.row, { color: C.accent, fontWeight: '600' }]}>Use my connected wallet</Text>
+            </Pressable>
+          ) : null}
+          <Text style={[T.label, { color: C.steel }]}>
+            {account && phoenixWallet.trim() === account.address ? 'Your connected wallet. ' : ''}Read-only, from
+            Phoenix on mainnet. Nothing is signed.
+          </Text>
           <View accessibilityLiveRegion="polite">
             {phoenix.error ? (
               <Text style={[T.row, { color: C.text }]}>{friendlyError(phoenix.error, 'read the positions')}</Text>
@@ -319,10 +340,11 @@ export function MechaFeatureCover() {
         >
           {pricingOpen && quote.data ? (
             <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
-              <DataRow label={`Chance SOL touches it in ${effectiveHours} h`} value={pct(quote.data.quotedProbability)} />
               <DataRow label="How often this happened, past year" value={pct(quote.data.baseProbability)} />
               <DataRow label="This week’s volatility vs the year" value={`×${quote.data.volRatio.toFixed(2)}`} />
-              <DataRow label="Price as % of payout" value={pct(quote.data.premium / quote.data.payout)} />
+              <DataRow label={`Estimated chance it touches in ${effectiveHours} h`} value={pct(quote.data.fairProbability)} />
+              <DataRow label="With Mecha’s margin" value={pct(quote.data.quotedProbability)} />
+              <DataRow label="You pay, on the pool’s curve with its 2% fee" value={pct(quote.data.premium / quote.data.payout)} />
             </Animated.View>
           ) : null}
         </Disclosure>

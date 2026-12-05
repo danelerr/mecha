@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "gate": "tsx scripts/gate.ts",
+    "test": "node --import tsx --test \"test/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "serve": "tsx src/server.ts"
   },

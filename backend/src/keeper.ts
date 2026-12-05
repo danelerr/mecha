@@ -1,8 +1,9 @@
 // The keeper watches every open cover: it stops selling before the price reaches the barrier, records
-// the touch with its source, closes the house's liquidity before expiry, resolves the market after
-// expiry, and redeems the house's tokens. pm-AMM only lets the creator resolve, and only after endTs.
-import type { Keypair } from "@solana/web3.js";
-import { PublicKey } from "@solana/web3.js";
+// the touch with its source and publishes it on chain, closes the house's liquidity before expiry, resolves
+// the market after expiry, and redeems the house's tokens. pm-AMM only lets the creator resolve, and only
+// after endTs.
+import type { Connection, Keypair } from "@solana/web3.js";
+import { PublicKey, Transaction, TransactionInstruction, sendAndConfirmTransaction } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
 import type { CoverRecord, CoverStore, PricePoint } from "./covers.js";
 import { withdrawAll } from "./market.js";
@@ -11,11 +12,43 @@ import { loadReplay, replayLowBetween } from "./replay.js";
 import { explorerTx } from "./config.js";
 
 export const FREEZE_BUFFER = 0.015; // stop selling once the price is within 1.5% of the barrier
-const CLOSE_BEFORE_END_SECS = 25;
+export const CLOSE_BEFORE_END_SECS = 25;
 const TICK_MS = 1_000; // a replay plays ~1.2 recorded minutes per second, so check often
+const MEMO_PROGRAM = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+const MEMO_TRIES = 3;
 
 export function replayPlayMs(cover: CoverRecord): number {
   return (cover.endTs - CLOSE_BEFORE_END_SECS - 10) * 1000 - cover.createdAt;
+}
+
+// What the keeper does with one price reading of an open cover: whether this reading is the touch, and
+// whether to pull the house's liquidity now (near the barrier, or close to expiry). No chain calls, so it
+// can be tested on its own.
+export function assess(
+  cover: Pick<CoverRecord, "level" | "endTs" | "touch" | "frozen">,
+  price: number,
+  nowSecs: number,
+): { touched: boolean; freeze: "near-barrier" | "closing" | null } {
+  const touched = !cover.touch && price <= cover.level;
+  const nearBarrier = price <= cover.level * (1 + FREEZE_BUFFER);
+  const closing = nowSecs >= cover.endTs - CLOSE_BEFORE_END_SECS;
+  const freeze = cover.frozen ? null : nearBarrier ? "near-barrier" : closing ? "closing" : null;
+  return { touched, freeze };
+}
+
+// The text of the memo that publishes a touch. It does not prove the price; it fixes on chain, before the
+// market can be resolved, when the keeper saw the touch, at what price and from which source.
+export function touchMemo(cover: Pick<CoverRecord, "market" | "level">, touch: PricePoint): string {
+  return `mecha touch market=${cover.market} price=${touch.price} level=${cover.level} at=${new Date(touch.at).toISOString()} source=${touch.source}`;
+}
+
+async function publishMemo(connection: Connection, house: Keypair, text: string): Promise<string> {
+  const ix = new TransactionInstruction({
+    programId: MEMO_PROGRAM,
+    keys: [{ pubkey: house.publicKey, isSigner: true, isWritable: false }],
+    data: Buffer.from(text, "utf8"),
+  });
+  return sendAndConfirmTransaction(connection, new Transaction().add(ix), [house]);
 }
 
 async function referencePrice(cover: CoverRecord, now: number): Promise<PricePoint> {
@@ -30,7 +63,13 @@ async function referencePrice(cover: CoverRecord, now: number): Promise<PricePoi
   return { at: now, price: mark, source: "Phoenix SOL mark price (perp-api.phoenix.trade)" };
 }
 
-export function startKeeper(client: PmAmmClient, house: Keypair, store: CoverStore, log = console.log) {
+export function startKeeper(
+  client: PmAmmClient,
+  connection: Connection,
+  house: Keypair,
+  store: CoverStore,
+  log = console.log,
+) {
   let busy = false;
 
   async function step(cover: CoverRecord) {
@@ -38,19 +77,31 @@ export function startKeeper(client: PmAmmClient, house: Keypair, store: CoverSto
     const nowSecs = now / 1000;
     const market = new PublicKey(cover.market);
 
+    // Publish a recorded touch on chain, retrying on the next ticks if the RPC drops it. It goes out on the
+    // tick after the touch, so pulling the house's liquidity comes first.
+    if (cover.touch && !cover.touch.tx && (cover.touch.memoTries ?? 0) < MEMO_TRIES) {
+      cover.touch.memoTries = (cover.touch.memoTries ?? 0) + 1;
+      try {
+        cover.touch.tx = explorerTx(await publishMemo(connection, house, touchMemo(cover, cover.touch)));
+        log(`[keeper] touch of ${cover.market} published on chain`);
+      } catch (e) {
+        log(`[keeper] could not publish the touch of ${cover.market}: ${String((e as Error).message).slice(0, 120)}`);
+      }
+      store.put(cover);
+    }
+
     if (!cover.resolved && nowSecs < cover.endTs) {
       const point = await referencePrice(cover, now);
       if (!cover.lowest || point.price < cover.lowest.price) cover.lowest = point;
-      if (!cover.touch && point.price <= cover.level) {
+      const { touched, freeze } = assess(cover, point.price, nowSecs);
+      if (touched) {
         cover.touch = point;
         log(`[keeper] TOUCH ${cover.market} ${point.price} <= ${cover.level} (${point.source})`);
       }
-      const nearBarrier = point.price <= cover.level * (1 + FREEZE_BUFFER);
-      const closing = nowSecs >= cover.endTs - CLOSE_BEFORE_END_SECS;
-      if (!cover.frozen && (nearBarrier || closing)) {
+      if (freeze) {
         const sig = await withdrawAll(client, market, house.publicKey);
-        cover.frozen = { ...point, tx: sig && explorerTx(sig), reason: nearBarrier ? "near-barrier" : "closing" };
-        log(`[keeper] froze ${cover.market} (${cover.frozen.reason}) at ${point.price}`);
+        cover.frozen = { ...point, tx: sig && explorerTx(sig), reason: freeze };
+        log(`[keeper] froze ${cover.market} (${freeze}) at ${point.price}`);
       }
       store.put(cover);
       return;
