@@ -67,21 +67,23 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 ## The app
 
 <p>
-  <img src="docs/screens/3-chart.png" width="250" alt="The chart's notes: where Mecha pays, and where the price came back to">
+  <img src="docs/screens/3-chart.png" width="250" alt="Dark theme: the position and the chart's notes, where Mecha pays and where the price came back to">
   <img src="docs/screens/5-pay.png" width="250" alt="Steps 2 and 3: the payout and what you pay">
 </p>
 
-- **One screen, three steps.** Pick the position (the 3 December replay, or a Phoenix account by address),
-  choose what you get if it's hit (10, 20 or 50 mUSDC), and cover the next hours. The price reads as "you pay /
-  you get", with how it is set one tap away.
+- **One order ticket.** The position (the 3 December replay, or a Phoenix account by address), the payout
+  (10, 20 or 50 mUSDC) and the cover window, as short sections with segmented controls, then "you pay / you
+  get" and one button. How the price is set is one tap away.
 - **A chart drawn on the GPU** with Skia that tells the story by itself: the replay draws the fall, flashes as
   it crosses the liquidation line, marks "Mecha pays 20 mUSDC here" at the touch and "Back to 66.24, the long
   was liquidated anyway" where the price recovered. Pinch to zoom keeps the candle under your fingers in place;
-  drag to pan while zoomed; double tap to reset; hold for a crosshair with the candle's time and price.
+  drag to pan while zoomed; double tap to zoom 2x and back; hold for a crosshair with the candle's time and price.
 - **My covers.** Each cover says in one sentence what happened and what comes next ("If SOL touches 62.52
   before 23:33, you get 20 mUSDC"), with its state, a sparkline with the level and the touch, a time bar, where
   the touch price came from, and the Claim button.
-- **Glass.** The header blurs what scrolls under it (expo-blur), and the cards are painted with Skia.
+- **Glass, light or dark.** The header blurs what scrolls under it (expo-blur), the cards are painted with
+  Skia, and a sun and moon toggle switches to a night palette (it follows the system until you pick). Colors
+  meet 4.5:1 where the text actually sits, including the chart's notes over the red wash.
 - A three-screen welcome explains the idea before the first cover.
 
 ## Pricing

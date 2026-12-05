@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { type ReactNode, useRef, useState } from 'react'
 import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Animated, {
@@ -11,7 +10,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { createMMKV } from 'react-native-mmkv'
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop } from 'react-native-svg'
+import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg'
 
 import { ActionButton, Backdrop, T, usePalette } from '@/features/mecha/ui/instrument'
 
@@ -31,8 +30,9 @@ export function useOnboarding() {
   }
 }
 
-// The 3 Dec move in miniature: a fall through the liquidation line and the bounce back.
-function WickArt() {
+// The 3 Dec move in miniature: a fall through the liquidation line and the bounce back. With `paid`, the touch
+// carries what the cover pays there.
+function WickArt({ paid }: { paid?: boolean }) {
   const C = usePalette()
   const path = 'M10 30 L40 34 L62 52 L84 48 L104 74 L118 70 L132 112 L142 84 L160 62 L182 40 L210 34'
   return (
@@ -47,43 +47,28 @@ function WickArt() {
       <Line stroke={C.liq} strokeDasharray="5 5" strokeWidth={1.5} x1={0} x2={220} y1={100} y2={100} />
       <Path d={path} fill="none" stroke={C.chart} strokeLinejoin="round" strokeWidth={3} />
       <Circle cx={132} cy={112} fill={C.liq} r={6} stroke={C.surface} strokeWidth={2} />
+      {paid ? (
+        <SvgText fill={C.accent} fontSize="15" fontWeight="700" textAnchor="middle" x={132} y={140}>
+          +20 mUSDC
+        </SvgText>
+      ) : null}
     </Svg>
   )
 }
 
-function IconArt({ name }: { name: 'shield-checkmark' | 'play' }) {
-  const C = usePalette()
-  return (
-    <View
-      style={{
-        alignItems: 'center',
-        backgroundColor: C.surfaceSoft,
-        borderColor: C.glassEdge,
-        borderRadius: 72,
-        borderWidth: 1,
-        height: 144,
-        justifyContent: 'center',
-        width: 144,
-      }}
-    >
-      <Ionicons color={C.accent} name={name} size={64} />
-    </View>
-  )
-}
-
-const SLIDES: { art: ReactNode; title: string; body: string }[] = [
+const SLIDES: { art: ReactNode | null; title: string; body: string }[] = [
   {
     art: <WickArt />,
     title: 'Liquidated while you sleep',
     body: 'On 3 Dec, SOL fell 8% and was back three hours later. A 10x long was liquidated anyway.',
   },
   {
-    art: <IconArt name="shield-checkmark" />,
+    art: <WickArt paid />,
     title: 'Cover the hours you’re away',
     body: 'Pay a little now. If SOL touches your liquidation price before the cover ends, you get paid.',
   },
   {
-    art: <IconArt name="play" />,
+    art: null,
     title: 'Try it on a real wick',
     body: 'Replay 3 Dec on devnet with test tokens. A cover plays out in about 7 minutes.',
   },
@@ -116,10 +101,7 @@ export function MechaOnboarding({ onDone }: { onDone: () => void }) {
   const last = page === SLIDES.length - 1
 
   return (
-    <View
-      accessibilityViewIsModal
-      style={{ bottom: 0, left: 0, paddingBottom: insets.bottom + 24, position: 'absolute', right: 0, top: 0 }}
-    >
+    <View style={{ bottom: 0, left: 0, paddingBottom: insets.bottom + 24, position: 'absolute', right: 0, top: 0 }}>
       <Backdrop />
       <View style={{ alignItems: 'flex-end', paddingHorizontal: 24, paddingTop: insets.top + 12 }}>
         <Pressable accessibilityRole="button" hitSlop={12} onPress={onDone}>
@@ -145,7 +127,7 @@ export function MechaOnboarding({ onDone }: { onDone: () => void }) {
             key={s.title}
             style={{ alignItems: 'center', gap: 20, justifyContent: 'center', paddingHorizontal: 32, width }}
           >
-            <View style={{ alignItems: 'center', height: 170, justifyContent: 'center' }}>{s.art}</View>
+            {s.art ? <View style={{ alignItems: 'center', height: 170, justifyContent: 'center' }}>{s.art}</View> : null}
             <Text
               accessibilityRole="header"
               style={[T.figure, { color: C.text, fontSize: 26, lineHeight: 32, textAlign: 'center' }]}

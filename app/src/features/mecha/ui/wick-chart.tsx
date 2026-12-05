@@ -24,7 +24,7 @@ import { scheduleOnRN } from 'react-native-worklets'
 
 import type { Candle } from '@/features/mecha/data-access/mecha-api'
 import { ChartCanvas } from '@/features/mecha/ui/chart-canvas'
-import { MOTION, PAGE_X, T, usePalette } from '@/features/mecha/ui/instrument'
+import { CONTROL_R, MOTION, PAGE_X, T, usePalette } from '@/features/mecha/ui/instrument'
 import { usd } from '@/features/mecha/ui/mecha-ui'
 
 // A position chart, edge to edge: candles, a price axis on the right, the entry as a dashed line, the
@@ -37,8 +37,8 @@ import { usd } from '@/features/mecha/ui/mecha-ui'
 // riding along, and the wash flashes as the move crosses the level. Holding a finger on the chart shows a
 // crosshair with that candle's time and close. Under reduce motion the chart is drawn whole and nothing flashes.
 //
-// Zoom: pinch to zoom in on time, around the fingers; drag sideways to move while zoomed; double tap to see the
-// whole move again. The zoom runs on the UI thread (Reanimated shared values read by the Skia layer and the
+// Zoom: pinch to zoom in on time, around the fingers; drag sideways to move while zoomed; double tap to zoom 2x
+// around the tapped moment and back out. The zoom runs on the UI thread (Reanimated shared values read by the Skia layer and the
 // time labels), so it follows the fingers without going through React.
 //
 // The story: when the move touches the level, a note under the low says what the cover pays there, and once the
@@ -232,13 +232,15 @@ export function WickChart({
     pan.set(withTiming(0, MOTION.slide))
     setZoomed(false)
   }
+  // Double tap zooms 2x around the tapped moment, and back out: zoom with one finger, without a pinch.
   const doubleTap = useTapGesture({
     numberOfTaps: 2,
-    onActivate: () => {
+    onActivate: (e) => {
       'worklet'
-      zoom.set(withTiming(1, MOTION.slide))
-      pan.set(withTiming(0, MOTION.slide))
-      scheduleOnRN(setZoomed, false)
+      const z = zoom.get() > 1.02 ? 1 : 2
+      zoom.set(withTiming(z, MOTION.slide))
+      pan.set(withTiming(z === 1 ? 0 : clampPan(-e.x, 2, right.get()), MOTION.slide))
+      scheduleOnRN(setZoomed, z > 1)
     },
   })
   const zoomGestures = useSimultaneousGestures(pinch, drag)
@@ -321,9 +323,15 @@ export function WickChart({
     `. Last ${usd(last.c)}.`
 
   return (
-    <View accessibilityLabel={summary} accessibilityRole="image" accessible style={{ marginHorizontal: -PAGE_X }}>
+    <View style={{ marginHorizontal: -PAGE_X }}>
       <GestureDetector gesture={gestures}>
-        <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ height, position: 'relative' }}>
+        <View
+          accessibilityLabel={summary}
+          accessibilityRole="image"
+          accessible
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          style={{ height, position: 'relative' }}
+        >
           {ready ? (
             <>
               <ChartCanvas
@@ -337,7 +345,6 @@ export function WickChart({
                   up: c.c >= c.o,
                   x: cx(i),
                 }))}
-                closes={candles.slice(0, shown).map((c, i) => ({ x: cx(i), y: y(c.c) }))}
                 entryY={entry !== undefined ? y(entry) : undefined}
                 flash={flash}
                 grid={ticks.values.map(y)}
@@ -434,7 +441,7 @@ export function WickChart({
                     style={{
                       backgroundColor: C.surface,
                       borderColor: C.glassEdge,
-                      borderRadius: 10,
+                      borderRadius: 4,
                       borderWidth: 1,
                       elevation: 3,
                       left: Math.min(Math.max(0, hx - 64), width - AXIS - 128),
@@ -466,7 +473,7 @@ export function WickChart({
                     style={({ pressed }) => ({
                       backgroundColor: C.surface,
                       borderColor: C.glassEdge,
-                      borderRadius: 14,
+                      borderRadius: CONTROL_R,
                       borderWidth: 1,
                       opacity: pressed ? 0.7 : 1,
                       paddingHorizontal: 12,
@@ -485,7 +492,7 @@ export function WickChart({
                     alignItems: 'center',
                     backgroundColor: t.fill,
                     borderColor: t.border,
-                    borderRadius: 10,
+                    borderRadius: 2,
                     borderWidth: 1,
                     height: TAG_H,
                     justifyContent: 'center',
@@ -506,7 +513,7 @@ export function WickChart({
                     alignItems: 'center',
                     backgroundColor: C.surface,
                     borderColor: C.accent,
-                    borderRadius: 10,
+                    borderRadius: 2,
                     borderWidth: 1,
                     height: TAG_H,
                     justifyContent: 'center',
@@ -544,7 +551,6 @@ export function WickChart({
       >
         {onPlay ? (
           <Pressable
-            accessibilityLabel="Play the move again"
             accessibilityRole="button"
             hitSlop={6}
             onPress={() => {
@@ -555,7 +561,7 @@ export function WickChart({
               alignItems: 'center',
               backgroundColor: C.glass,
               borderColor: C.glassEdge,
-              borderRadius: 18,
+              borderRadius: CONTROL_R,
               borderWidth: 1,
               flexDirection: 'row',
               gap: 6,
@@ -568,7 +574,7 @@ export function WickChart({
             <Text style={[T.label, { color: C.accent, fontWeight: '700' }]}>Watch the drop</Text>
           </Pressable>
         ) : null}
-        <Text style={[T.label, { color: C.steel, flexShrink: 1 }]}>Pinch to zoom, hold to read a candle</Text>
+        <Text style={[T.label, { color: C.steel, flexShrink: 1 }]}>Pinch or double tap to zoom, hold to read a candle</Text>
       </View>
     </View>
   )

@@ -3,7 +3,7 @@ import '../global.css'
 import { type BottomTabBarProps, Tabs } from 'expo-router/js-tabs'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { type ComponentProps, useEffect } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
@@ -31,17 +31,20 @@ function Root() {
   const { finish, seen } = useOnboarding()
   return (
     <>
-      <Tabs
-        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg }, tabBarHideOnKeyboard: true }}
-        tabBar={(props) => <MechaTabBar {...props} />}
-      >
-        <Tabs.Screen name="index" options={{ href: null }} />
-        <Tabs.Screen name="cover" options={{ title: 'Cover' }} />
-        <Tabs.Screen name="covers" options={{ title: 'My covers' }} />
-        <Tabs.Screen name="wallet" options={{ href: null, title: 'Wallet' }} />
-        <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
-        <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
-      </Tabs>
+      {/* While the welcome is up, TalkBack must not reach the app behind it. */}
+      <View importantForAccessibility={seen ? 'auto' : 'no-hide-descendants'} style={{ flex: 1 }}>
+        <Tabs
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg }, tabBarHideOnKeyboard: true }}
+          tabBar={(props) => <MechaTabBar {...props} />}
+        >
+          <Tabs.Screen name="index" options={{ href: null }} />
+          <Tabs.Screen name="cover" options={{ title: 'Cover' }} />
+          <Tabs.Screen name="covers" options={{ title: 'My covers' }} />
+          <Tabs.Screen name="wallet" options={{ href: null, title: 'Wallet' }} />
+          <Tabs.Screen name="tools" options={{ href: null, title: 'Tools' }} />
+          <Tabs.Screen name="settings" options={{ href: null, title: 'Settings' }} />
+        </Tabs>
+      </View>
       {seen ? null : <MechaOnboarding onDone={finish} />}
     </>
   )
@@ -58,9 +61,7 @@ function MechaTabBar({ emitter, insets, navigateToTab, state }: BottomTabBarProp
       style={{
         backgroundColor: C.tabBar,
         borderTopColor: C.glassEdge,
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        borderTopWidth: 1,
+        borderTopWidth: StyleSheet.hairlineWidth,
         flexDirection: 'row',
         paddingBottom: insets.bottom,
         paddingTop: 6,

@@ -12,14 +12,14 @@ import { signAndSendBase64 } from '@/features/mecha/data-access/sign-and-send-ba
 import {
   ActionButton,
   Chip,
+  CONTROL_R,
   DataRow,
   Disclosure,
   Glass,
-  LiveDot,
   Pills,
   Rule,
   Screen,
-  SolBadge,
+  SolanaMark,
   SwapText,
   T,
   TextLink,
@@ -38,18 +38,13 @@ type Result = { text: string; link?: string }
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
-// A numbered step heading: the screen is a three-step sequence, so the numbers carry its order.
-function Step({ n, title }: { n: number; title: string }) {
+// A section of the ticket, as a short label: the screen is one order ticket, not a wizard.
+function Section({ title }: { title: string }) {
   const C = usePalette()
   return (
-    <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, paddingTop: 28 }}>
-      <View style={[styles.stepNumber, { backgroundColor: C.surfaceSoft, borderColor: C.accent }]}>
-        <Text style={[T.label, { color: C.accent, fontWeight: '700' }]}>{n}</Text>
-      </View>
-      <Text accessibilityRole="header" style={[T.title, { color: C.text }]}>
-        {title}
-      </Text>
-    </View>
+    <Text accessibilityRole="header" style={[T.strong, { color: C.text, paddingTop: 28 }]}>
+      {title}
+    </Text>
   )
 }
 
@@ -121,8 +116,8 @@ export function MechaFeatureCover() {
 
   const faucet = useMutation({
     mutationFn: () => mechaApi.faucet(account!.address),
-    onSuccess: () => setResult({ text: 'Test mUSDC and devnet SOL sent to your wallet.' }),
-    onError: (e) => setResult({ text: friendlyError(e, 'get test funds') }),
+    onSuccess: () => setResult({ text: 'Test tokens sent to your wallet.' }),
+    onError: (e) => setResult({ text: friendlyError(e, 'get test tokens') }),
   })
 
   const connectWallet = () =>
@@ -165,7 +160,6 @@ export function MechaFeatureCover() {
             { backgroundColor: C.surfaceSoft, borderColor: C.glassEdge, opacity: pressed ? 0.8 : 1 },
           ]}
         >
-          <LiveDot color={C.accent} />
           <Text style={[T.row, { color: C.text, flex: 1, fontWeight: '600' }]}>
             Covered until {clock(active.endTs * 1000)}. Pays {musdc(active.payout)} if SOL touches{' '}
             {active.level.toFixed(2)}.
@@ -174,29 +168,31 @@ export function MechaFeatureCover() {
         </Pressable>
       ) : null}
 
-      {/* The position, centred like the design's ticker header. */}
-      <View style={{ alignItems: 'center', gap: 6, paddingTop: 4 }}>
-        <SolBadge />
-        <Text style={[T.strong, { color: C.text, marginTop: 6 }]}>
-          {source === 'replay'
-            ? 'Solana (SOL), 10x long'
-            : picked
-              ? `Solana (SOL), ${picked.side}`
-              : 'Your Phoenix position'}
-        </Text>
+      {/* The position, as an exchange shows it: asset and leverage, the price, the liquidation level. */}
+      <View style={{ gap: 2, paddingTop: 4 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+          <SolanaMark size={20} />
+          <Text style={[T.strong, { color: C.text }]}>
+            {source === 'replay'
+              ? 'Solana (SOL) · 10x long'
+              : picked
+                ? `Solana (SOL) · ${picked.side}`
+                : 'Your Phoenix position'}
+          </Text>
+        </View>
         {/* Says which price this is, so the replay's entry is not read as today's price. */}
         <Text style={[T.label, { color: C.steel }]}>
           {source === 'replay' ? 'Replay of 3 Dec: entry at 07:00 UTC' : picked ? 'Entry price, from Phoenix' : ' '}
         </Text>
-        <SwapText style={[T.figure, { color: C.text }]} text={entry ? usd(entry) : '–'} />
+        <SwapText style={[T.figure, { color: C.text, marginTop: 8 }]} text={entry ? usd(entry) : '–'} />
         {entry && liquidation ? (
-          <Text style={[T.body, { color: C.liq, fontVariant: ['tabular-nums'] }]}>
+          <Text style={[T.row, { color: C.liq, fontVariant: ['tabular-nums'], fontWeight: '600' }]}>
             Liquidates at {usd(liquidation)} ({pct((liquidation - entry) / entry, 1)})
           </Text>
         ) : null}
       </View>
 
-      <Step n={1} title="Pick the position" />
+      <Section title="Position" />
       <View style={{ flexDirection: 'row', paddingTop: 12 }}>
         <Pills<Source>
           label="Position"
@@ -290,15 +286,14 @@ export function MechaFeatureCover() {
         </View>
       ) : null}
 
-      <Step n={2} title="Choose what you get if it’s hit" />
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, paddingTop: 12 }}>
+      <Section title="Payout (mUSDC)" />
+      <View style={{ flexDirection: 'row', paddingTop: 12 }}>
         <Pills<number>
           label="Payout in mUSDC"
           onChange={setPayout}
           options={PAYOUTS.map((p) => ({ value: p, label: String(p) }))}
           value={payout}
         />
-        <Text style={[T.row, { color: C.steel }]}>mUSDC</Text>
       </View>
       {liquidation ? (
         <Text style={[T.row, { color: C.steel, paddingTop: 8 }]}>
@@ -307,7 +302,7 @@ export function MechaFeatureCover() {
         </Text>
       ) : null}
 
-      <Step n={3} title={`Cover ${effectiveHours} hours`} />
+      <Section title="Cover window" />
       {source === 'replay' ? (
         <Text style={[T.row, { color: C.steel, paddingTop: 8 }]}>
           In the replay, the 8 hours of 3 Dec play out in about 7 minutes.
@@ -366,10 +361,12 @@ export function MechaFeatureCover() {
         <ActionButton disabled={action.disabled} label={action.label} onPress={action.onPress} />
       </View>
       {account ? (
-        <View style={{ alignItems: 'center', paddingTop: 14 }}>
-          <TextLink
-            label={faucet.isPending ? 'Sending test tokens…' : 'Need test tokens? Get them free'}
+        <View style={{ flexDirection: 'row', paddingTop: 10 }}>
+          <ActionButton
+            disabled={faucet.isPending}
+            label={faucet.isPending ? 'Sending test tokens…' : 'Get test tokens'}
             onPress={() => faucet.mutate()}
+            secondary
           />
         </View>
       ) : null}
@@ -393,7 +390,7 @@ export function MechaFeatureCover() {
 const styles = StyleSheet.create({
   banner: {
     alignItems: 'center',
-    borderRadius: 16,
+    borderRadius: CONTROL_R,
     borderWidth: 1,
     flexDirection: 'row',
     gap: 10,
@@ -401,16 +398,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  stepNumber: {
-    alignItems: 'center',
-    borderRadius: 13,
-    borderWidth: 1.5,
-    height: 26,
-    justifyContent: 'center',
-    width: 26,
-  },
   field: {
-    borderRadius: 16,
+    borderRadius: CONTROL_R,
     borderWidth: 1,
     minHeight: 52,
     paddingHorizontal: 16,

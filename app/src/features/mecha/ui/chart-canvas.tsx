@@ -4,7 +4,6 @@ import {
   DashPathEffect,
   Group,
   Line,
-  LinearGradient,
   Path,
   Rect,
   rect,
@@ -19,19 +18,19 @@ import {
   useDerivedValue,
   useReducedMotion,
   useSharedValue,
-  withRepeat,
   withTiming,
 } from 'react-native-reanimated'
 
 import { usePalette } from '@/features/mecha/ui/instrument'
 
 // The chart's drawing layer, on the GPU through Skia. Labels, tags and the crosshair stay in React Native
-// above it. Motion: a halo breathes on the last price, and a ring spreads from the level when the move
-// crosses it. Under reduce motion both hold still.
+// above it. Candles stand on the field with nothing drawn under them, so they keep 3:1 against it; the last
+// price is a fixed dotted line, as exchanges mark it. Motion: one ring spreads from the level when the move
+// crosses it; under reduce motion it does not run.
 //
 // Zoom: `zoom` and `pan` are shared values set by the chart's gestures. The candles are rebuilt as three
-// paths on the UI thread for each frame of a pinch (positions spread out, bodies widen up to the slot),
-// the area under the closes is stretched with a transform, and everything that moves is clipped to the plot.
+// paths on the UI thread for each frame of a pinch (positions spread out, bodies widen up to the slot), and
+// everything that moves is clipped to the plot.
 
 export type CandleGeo = {
   x: number
@@ -43,44 +42,9 @@ export type CandleGeo = {
   touch: boolean
 }
 
-// A smooth line through the closes (Catmull-Rom as cubic Béziers), placed for the current zoom and pan, and
-// optionally closed down to the floor for the area under it. Runs on the UI thread every frame of a pinch.
-function smoothPath(points: { x: number; y: number }[], z: number, p: number, floor?: number) {
-  'worklet'
-  const b = Skia.PathBuilder.Make()
-  if (points.length < 2) return b.detach()
-  const at = (i: number) => {
-    const q = points[Math.min(points.length - 1, Math.max(0, i))]!
-    return { x: p + q.x * z, y: q.y }
-  }
-  const first = at(0)
-  b.moveTo(first.x, first.y)
-  for (let i = 0; i < points.length - 1; i++) {
-    const p0 = at(i - 1)
-    const p1 = at(i)
-    const p2 = at(i + 1)
-    const p3 = at(i + 2)
-    b.cubicTo(
-      p1.x + (p2.x - p0.x) / 6,
-      p1.y + (p2.y - p0.y) / 6,
-      p2.x - (p3.x - p1.x) / 6,
-      p2.y - (p3.y - p1.y) / 6,
-      p2.x,
-      p2.y,
-    )
-  }
-  if (floor !== undefined) {
-    b.lineTo(at(points.length - 1).x, floor)
-    b.lineTo(first.x, floor)
-    b.close()
-  }
-  return b.detach()
-}
-
 export function ChartCanvas({
   bodyWidth,
   candles,
-  closes,
   entryY,
   flash,
   grid,
@@ -96,7 +60,6 @@ export function ChartCanvas({
 }: {
   bodyWidth: number
   candles: CandleGeo[]
-  closes: { x: number; y: number }[]
   entryY?: number
   flash: SharedValue<number>
   grid: number[]
@@ -112,13 +75,6 @@ export function ChartCanvas({
 }) {
   const C = usePalette()
   const reduced = useReducedMotion()
-
-  const pulse = useSharedValue(0)
-  useEffect(() => {
-    pulse.set(withRepeat(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }), -1, false))
-  }, [pulse])
-  const haloR = useDerivedValue(() => 4 + 10 * pulse.get())
-  const haloO = useDerivedValue(() => (reduced ? 0 : 0.45 * (1 - pulse.get())))
 
   const ripple = useSharedValue(1)
   const touched = !!touchPoint
@@ -172,8 +128,6 @@ export function ChartCanvas({
     }
     return b.detach()
   })
-  const areaPath = useDerivedValue(() => smoothPath(closes, zoom.get(), pan.get(), height))
-  const linePath = useDerivedValue(() => smoothPath(closes, zoom.get(), pan.get()))
   const lastX = useDerivedValue(() => pan.get() + (last?.x ?? 0) * zoom.get())
   const touchX = useDerivedValue(() => pan.get() + (touchPoint?.x ?? 0) * zoom.get())
   const plot = rect(0, 0, plotRight, height)
@@ -194,14 +148,6 @@ export function ChartCanvas({
       ) : null}
 
       <Group clip={plot}>
-        <Path path={areaPath}>
-          <LinearGradient
-            colors={[C.chartArea, 'rgba(136, 99, 228, 0)']}
-            end={vec(0, height)}
-            start={vec(0, 0)}
-          />
-        </Path>
-        <Path color={C.chartLine} path={linePath} strokeWidth={1.5} style="stroke" />
         <Path color={C.chart} path={wicks} />
         <Path color={C.chart} path={solid} />
         <Path color={C.chart} path={hollow} strokeWidth={1.2} style="stroke" />
@@ -225,9 +171,10 @@ export function ChartCanvas({
 
         {last ? (
           <>
-            <Circle color={C.accent} cx={lastX} cy={last.y} opacity={haloO} r={haloR} />
-            <Circle color={C.accent} cx={lastX} cy={last.y} r={4} />
-            <Circle color={C.white} cx={lastX} cy={last.y} r={1.6} />
+            <Line color={C.accent} opacity={0.6} p1={vec(0, last.y)} p2={vec(plotRight, last.y)} strokeWidth={1}>
+              <DashPathEffect intervals={[2, 3]} />
+            </Line>
+            <Circle color={C.accent} cx={lastX} cy={last.y} r={3.5} />
           </>
         ) : null}
       </Group>

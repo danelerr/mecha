@@ -12,9 +12,8 @@ import {
   ActionButton,
   Chip,
   Glass,
-  LiveDot,
   Screen,
-  SolBadge,
+  SolanaMark,
   Stat,
   T,
   TextLink,
@@ -44,16 +43,16 @@ function status(
   c: Cover,
   nowMs: number,
   claimed: boolean,
-): { text: string; tone: 'violet' | 'liq' | 'up'; live: boolean } {
+): { text: string; tone: 'violet' | 'liq' | 'up' } {
   if (c.resolved?.side === 'yes') {
     const unclaimed = !claimed && (c.traderYes ?? 0) > 0
-    return { text: unclaimed ? 'Ready to claim' : 'Paid out', tone: 'up', live: false }
+    return { text: unclaimed ? 'Ready to claim' : 'Paid out', tone: 'up' }
   }
-  if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet', live: false }
-  if (c.touch) return { text: 'Touched', tone: 'liq', live: true }
-  if (nowMs / 1000 >= c.endTs) return { text: 'Settling', tone: 'violet', live: true }
-  if (c.frozen?.reason === 'near-barrier') return { text: 'Near the level', tone: 'liq', live: true }
-  return { text: 'Covering', tone: 'violet', live: true }
+  if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet' }
+  if (c.touch) return { text: 'Touched', tone: 'liq' }
+  if (nowMs / 1000 >= c.endTs) return { text: 'Settling', tone: 'violet' }
+  if (c.frozen?.reason === 'near-barrier') return { text: 'Near the level', tone: 'liq' }
+  return { text: 'Covering', tone: 'violet' }
 }
 
 // The same state as one plain sentence: what has happened and what happens next.
@@ -125,21 +124,11 @@ function CoverRow({
     >
       <Glass style={{ gap: 14 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
-          <SolBadge size={30} />
+          <SolanaMark size={18} />
           <Text style={[T.strong, { color: C.text, flex: 1, fontVariant: ['tabular-nums'] }]}>
             Solana under ${cover.level.toFixed(2)}
           </Text>
-          <Chip tone={s.tone}>
-            {s.live ? <LiveDot color={s.tone === 'liq' ? C.liq : C.accent} /> : null}
-            <Text
-              style={[
-                T.label,
-                { color: s.tone === 'liq' ? C.liq : s.tone === 'up' ? C.up : C.accent, fontWeight: '600' },
-              ]}
-            >
-              {s.text}
-            </Text>
-          </Chip>
+          <Chip tone={s.tone}>{s.text}</Chip>
         </View>
 
         <Text accessibilityLiveRegion="polite" style={[T.row, { color: C.text }]}>
@@ -180,9 +169,9 @@ function CoverRow({
 
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
           {/* The API stores these as Solana Explorer links already. */}
-          <TextLink label="Buy" url={cover.buyTx} />
-          <TextLink label="Resolution" url={cover.resolved?.tx} />
-          <TextLink label="Market" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
+          <TextLink label="Purchase tx" url={cover.buyTx} />
+          <TextLink label="Settlement tx" url={cover.resolved?.tx} />
+          <TextLink label="Market account" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
         </View>
 
         {canClaim ? (
@@ -265,12 +254,12 @@ export function MechaFeatureCovers() {
             <Text style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]}>{paidOut.toFixed(2)}</Text>
             <Text style={[T.label, { color: C.steel }]}>mUSDC, devnet</Text>
           </View>
-          <View style={{ alignItems: 'flex-end', gap: 6 }}>
-            <Text style={[T.body, { color: C.steel }]}>Cost</Text>
-            {list.length ? (
-              <Chip tone={net >= 0 ? 'up' : 'liq'}>{`Net ${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}</Chip>
-            ) : null}
-            <Text style={[T.strong, { color: C.text, fontVariant: ['tabular-nums'] }]}>{cost.toFixed(2)}</Text>
+          <View style={{ alignItems: 'flex-end' }}>
+            <Text style={[T.body, { color: C.steel }]}>Net</Text>
+            <Text style={[T.figure, { color: net >= 0 ? C.up : C.liq, fontSize: 28, lineHeight: 34 }]}>
+              {`${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}
+            </Text>
+            <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>Cost {cost.toFixed(2)}</Text>
           </View>
         </Glass>
       ) : null}

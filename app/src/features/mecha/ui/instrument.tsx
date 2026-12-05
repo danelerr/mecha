@@ -17,7 +17,6 @@ import Animated, {
   Easing,
   useAnimatedStyle,
   useSharedValue,
-  withRepeat,
   withSequence,
   withTiming,
 } from 'react-native-reanimated'
@@ -47,7 +46,9 @@ export const T = {
 
 export const PAGE_X = 24
 export const HAIRLINE = StyleSheet.hairlineWidth
+// Two radii: cards round at RADIUS, controls (buttons, fields, segments, banners) at CONTROL_R.
 export const RADIUS = 20
+export const CONTROL_R = 10
 
 // Motion. Reanimated follows the system's reduce-motion setting by default, so every timing below turns
 // into an instant change there. The press scale stays: it is brief feedback, not travel.
@@ -58,7 +59,7 @@ export const MOTION = {
   slide: { duration: 250, easing: OUT },
 } as const
 
-// The lavender field behind every screen: soft light, violet and blue pools and a pale diagonal band.
+// The field behind every screen: a soft light and violet and blue pools.
 export function Backdrop() {
   const C = usePalette()
   const b = C.backdrop
@@ -87,7 +88,6 @@ export function Backdrop() {
       <Rect fill="url(#light)" height="200" width="100" />
       <Rect fill="url(#violet)" height="200" width="100" />
       <Rect fill="url(#blue)" height="200" width="100" />
-      <Path d="M100 38 L0 112 L0 150 L100 76 Z" fill="#FFFFFF" opacity={b.band} />
     </Svg>
   )
 }
@@ -146,12 +146,15 @@ export function Screen({ children }: PropsWithChildren) {
             </View>
           </Pressable>
         ) : (
+          <View>
+            <Text style={[T.label, { color: C.steel }]}>Devnet</Text>
+            <Text style={[T.strong, { color: C.text }]}>No wallet connected</Text>
+          </View>
+        )}
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
           <Text accessibilityRole="header" style={[T.title, { color: C.text }]}>
             Mecha
           </Text>
-        )}
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-          <Text style={[T.title, { color: C.text }]}>{account ? 'Mecha' : 'Devnet'}</Text>
           <SchemeToggle />
         </View>
       </BlurView>
@@ -159,8 +162,8 @@ export function Screen({ children }: PropsWithChildren) {
   )
 }
 
-// Solana's logomark: three bars in its green-to-purple gradient, drawn from the official mark, so the asset
-// reads as Solana at a glance instead of a ticker in a circle.
+// Solana's logomark: three bars in its green-to-purple gradient, drawn from the official mark. It stands on its
+// own next to the asset's name, as wallets show it, with no disc around it.
 export function SolanaMark({ size = 24 }: { size?: number }) {
   const bars = [
     { d: 'M64.6 237.9c2.4-2.4 5.7-3.8 9.2-3.8h317.4c5.8 0 8.7 7 4.6 11.1l-62.7 62.7c-2.4 2.4-5.7 3.8-9.2 3.8H6.5c-5.8 0-8.7-7-4.6-11.1l62.7-62.7z', g: [360.88, 351.46, 141.21, -69.29] },
@@ -168,7 +171,7 @@ export function SolanaMark({ size = 24 }: { size?: number }) {
     { d: 'M333.1 120.1c-2.4-2.4-5.7-3.8-9.2-3.8H6.5c-5.8 0-8.7 7-4.6 11.1l62.7 62.7c2.4 2.4 5.7 3.8 9.2 3.8h317.4c5.8 0 8.7-7 4.6-11.1l-62.7-62.7z', g: [312.55, 376.69, 92.88, -44.06] },
   ]
   return (
-    <Svg accessibilityLabel="Solana" height={size * 0.784} viewBox="0 0 397.7 311.7" width={size}>
+    <Svg height={size * 0.784} viewBox="0 0 397.7 311.7" width={size}>
       <Defs>
         {bars.map((b, i) => (
           <SvgLinearGradient
@@ -189,27 +192,6 @@ export function SolanaMark({ size = 24 }: { size?: number }) {
         <Path key={i} d={b.d} fill={`url(#sol${i})`} />
       ))}
     </Svg>
-  )
-}
-
-// The asset's badge: the Solana mark on a small disc of glass.
-export function SolBadge({ size = 76 }: { size?: number }) {
-  const C = usePalette()
-  return (
-    <View
-      style={{
-        alignItems: 'center',
-        backgroundColor: C.surfaceSoft,
-        borderColor: C.glassEdge,
-        borderRadius: size / 2,
-        borderWidth: 1,
-        height: size,
-        justifyContent: 'center',
-        width: size,
-      }}
-    >
-      <SolanaMark size={size * 0.5} />
-    </View>
   )
 }
 
@@ -344,7 +326,7 @@ export function ActionButton({
   const press = usePressScale(disabled)
   const fill = secondary ? C.glass : disabled ? C.disabledFill : C.violet
   const rim = secondary ? C.glassEdge : 'rgba(255, 255, 255, 0.35)'
-  const ink = secondary ? C.steel : C.white
+  const ink = secondary ? C.text : C.white
   return (
     <Pressable
       accessibilityRole="button"
@@ -402,7 +384,8 @@ export function SwapText({ style, text }: { style: TextStyle | TextStyle[]; text
   return <Animated.Text style={[style, animated]}>{text}</Animated.Text>
 }
 
-// Rounded choices, as in the design's 1D / 1W / 1M row. A violet capsule slides to the chosen one.
+// A segmented control: the choices joined in one track, with a violet segment that slides to the chosen one,
+// as exchanges lay out a ticket's options. It takes the width it is given and splits it evenly.
 export function Pills<V extends string | number>({
   label,
   onChange,
@@ -415,7 +398,7 @@ export function Pills<V extends string | number>({
   value: V
 }) {
   const C = usePalette()
-  // Each pill's frame, so the capsule can take the chosen one's place and size, even when the row wraps.
+  // Each segment's frame, so the indicator can take the chosen one's place and size.
   const [frames, setFrames] = useState<Record<string, { x: number; y: number; w: number; h: number }>>({})
   const x = useSharedValue(0)
   const y = useSharedValue(0)
@@ -431,7 +414,7 @@ export function Pills<V extends string | number>({
     w.set(to(f.w))
     h.set(to(f.h))
   }, [frames, value, x, y, w, h])
-  const capsule = useAnimatedStyle(() => ({
+  const indicator = useAnimatedStyle(() => ({
     height: h.get(),
     opacity: w.get() > 0 ? 1 : 0,
     transform: [{ translateX: x.get() }, { translateY: y.get() }],
@@ -442,9 +425,9 @@ export function Pills<V extends string | number>({
     <View
       accessibilityLabel={label}
       accessibilityRole="radiogroup"
-      style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}
+      style={[styles.track, { backgroundColor: C.glass }]}
     >
-      <Animated.View style={[styles.capsule, { backgroundColor: C.violet }, capsule]} />
+      <Animated.View style={[styles.indicator, { backgroundColor: C.violet }, indicator]} />
       {options.map((o) => {
         const active = o.value === value
         return (
@@ -457,7 +440,7 @@ export function Pills<V extends string | number>({
               setFrames((prev) => ({ ...prev, [String(o.value)]: { h: height, w: width, x: fx, y: fy } }))
             }}
             onPress={() => onChange(o.value)}
-            style={[styles.pill, { backgroundColor: active ? 'transparent' : C.glass }]}
+            style={styles.segment}
           >
             <Text style={[T.row, { color: active ? C.white : C.text, fontWeight: active ? '600' : '400' }]}>
               {o.label}
@@ -529,42 +512,14 @@ export function Stat({ label, note, tone, value }: { label: string; note?: strin
   )
 }
 
-// A small rounded tag for a state or a change, as in the design's "+2.37%".
-export function Chip({ children, tone = 'violet' }: PropsWithChildren<{ tone?: 'violet' | 'liq' | 'up' }>) {
+// A state or a change in its color, as plain text: the color and the word carry it, with no capsule around it.
+export function Chip({ children, tone = 'violet' }: { children: string; tone?: 'violet' | 'liq' | 'up' }) {
   const C = usePalette()
   const ink = tone === 'liq' ? C.liq : tone === 'up' ? C.up : C.accent
-  const wash = tone === 'liq' ? C.liqTint : tone === 'up' ? C.upWash : C.violetTint
-  return (
-    <View
-      style={{
-        alignItems: 'center',
-        backgroundColor: wash,
-        borderRadius: 16,
-        flexDirection: 'row',
-        gap: 6,
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-      }}
-    >
-      {typeof children === 'string' ? (
-        <Text style={[T.label, { color: ink, fontWeight: '600' }]}>{children}</Text>
-      ) : (
-        children
-      )}
-    </View>
-  )
+  return <Text style={[T.label, { color: ink, fontWeight: '600' }]}>{children}</Text>
 }
 
-// A dot that breathes while something is live. Under reduce motion it holds still.
-export function LiveDot({ color }: { color: string }) {
-  const o = useSharedValue(1)
-  useEffect(() => {
-    o.set(withRepeat(withTiming(0.25, { duration: 900, easing: Easing.linear }), -1, true))
-  }, [o])
-  const style = useAnimatedStyle(() => ({ opacity: o.get() }))
-  return <Animated.View style={[{ backgroundColor: color, borderRadius: 4, height: 8, width: 8 }, style]} />
-}
-
+// A link to Solana Explorer, named for where it goes, with the external-link icon wallets use.
 export function TextLink({ label, onPress, url }: { label: string; onPress?: () => void; url?: string | null }) {
   const C = usePalette()
   if (!onPress && !url) return null
@@ -574,9 +529,10 @@ export function TextLink({ label, onPress, url }: { label: string; onPress?: () 
       accessibilityRole="link"
       hitSlop={{ bottom: 12, top: 12 }}
       onPress={onPress ?? (() => Linking.openURL(url!))}
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ alignItems: 'center', flexDirection: 'row', gap: 4, opacity: pressed ? 0.6 : 1 })}
     >
-      <Text style={[T.row, { color: C.text, textDecorationLine: 'underline' }]}>{label}</Text>
+      <Text style={[T.row, { color: C.accent, fontWeight: '600' }]}>{label}</Text>
+      {url ? <Ionicons color={C.accent} name="open-outline" size={14} /> : null}
     </Pressable>
   )
 }
@@ -592,7 +548,7 @@ const styles = StyleSheet.create({
   },
   button: {
     alignItems: 'center',
-    borderRadius: 24,
+    borderRadius: CONTROL_R,
     overflow: 'hidden',
     borderWidth: 1,
     justifyContent: 'center',
@@ -600,8 +556,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 14,
   },
-  capsule: {
-    borderRadius: 32,
+  indicator: {
+    borderRadius: CONTROL_R,
     left: 0,
     position: 'absolute',
     top: 0,
@@ -618,12 +574,19 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 16,
   },
-  pill: {
+  segment: {
     alignItems: 'center',
-    borderRadius: 32,
+    borderRadius: CONTROL_R,
+    flex: 1,
     justifyContent: 'center',
     minHeight: 40,
-    paddingHorizontal: 18,
+    paddingHorizontal: 12,
+  },
+  track: {
+    borderRadius: CONTROL_R + 2,
+    flexDirection: 'row',
+    flexGrow: 1,
+    padding: 2,
   },
   topBar: {
     alignItems: 'center',

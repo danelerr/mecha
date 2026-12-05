@@ -6,10 +6,12 @@ import { Uniwind, useUniwind } from 'uniwind'
 // same field at night, a deep indigo with violet and blue light pooling in it and smoked glass cards. Red marks
 // liquidation only, in both.
 //
-// Contrast. Light, on the design's darkest background (#E4E4FF): ink 10.9:1, steel 5.0:1, accent 4.8:1 (white
-// on violet 6.0:1), liq 4.6:1 (white on the liq fill 5.8:1), edge 3.3:1 for outlines. Dark, on #0E0B1F: ink
-// 16.6:1, steel 7.6:1, accent 7.2:1, liq 6.9:1, up 11.0:1; white on the violet and liq fills stays 6.0:1 and
-// 5.8:1 because the fills are the same in both. The chart's violet only needs 3:1.
+// Contrast is measured where the text actually sits, including the chart's notes over the red wash under the
+// liquidation line. Light: accent 5.0:1 and liq 5.1:1 there, "Liquidation" 5.4:1; steel 5.3:1 and ink 10.9:1 on
+// #E4E4FF; edge 3.3:1 for outlines; white on the violet fill 6.0:1 and on the liq fill 5.8:1. Dark, on #0E0B1F:
+// ink 16.6:1, steel 7.6:1, accent 7.2:1, liq 6.9:1, up 11.0:1, and the notes 5.8–6.0:1 over the wash. The
+// fills are the same in both themes. Candles only need 3:1 against the field, which is why nothing is drawn
+// under them.
 //
 // `violet` and `liqFill` are fills under white text; `accent` and `liq` are those hues as text and lines.
 export type Palette = {
@@ -35,15 +37,13 @@ export type Palette = {
   violetTint: string
   up: string
   upWash: string
-  chartArea: string
-  chartLine: string
   touchGlow: string
   disabledFill: string
   dotIdle: string
   tabBar: string
   topBarEdge: string
   blurTint: 'light' | 'dark'
-  backdrop: { glow: string; violet: string; blue: string; poolOpacity: number; band: number }
+  backdrop: { glow: string; violet: string; blue: string; poolOpacity: number }
   paint: { body: [string, string]; glow: string; tint: string; rim: [string, string, string, string]; inner: string }
 }
 
@@ -51,9 +51,9 @@ export const LIGHT: Palette = {
   scheme: 'light',
   bg: '#E9E8FF',
   text: '#03314B',
-  steel: '#606060',
+  steel: '#5B5B71',
   violet: '#6C47D6',
-  accent: '#6C47D6',
+  accent: '#5B36C9',
   chart: '#8863E4',
   white: '#FFFFFF',
   surface: '#FFFFFF',
@@ -62,7 +62,7 @@ export const LIGHT: Palette = {
   glassEdge: 'rgba(255, 255, 255, 0.85)',
   rule: 'rgba(255, 255, 255, 0.9)',
   edge: '#747C99',
-  liq: '#C42525',
+  liq: '#A31F1F',
   liqFill: '#C42525',
   liqWash: 'rgba(196, 37, 37, 0.08)',
   liqFlash: 'rgba(196, 37, 37, 0.28)',
@@ -70,15 +70,13 @@ export const LIGHT: Palette = {
   violetTint: 'rgba(108, 71, 214, 0.12)',
   up: '#05663F',
   upWash: 'rgba(15, 194, 131, 0.16)',
-  chartArea: 'rgba(136, 99, 228, 0.34)',
-  chartLine: 'rgba(136, 99, 228, 0.45)',
   touchGlow: 'rgba(196, 37, 37, 0.7)',
   disabledFill: 'rgba(108, 71, 214, 0.35)',
   dotIdle: 'rgba(108, 71, 214, 0.3)',
   tabBar: 'rgba(255, 255, 255, 0.85)',
   topBarEdge: 'rgba(255, 255, 255, 0.9)',
   blurTint: 'light',
-  backdrop: { glow: '#FCFAFF', violet: '#D8CBFF', blue: '#D3E0FF', poolOpacity: 0.9, band: 0.22 },
+  backdrop: { glow: '#FCFAFF', violet: '#D8CBFF', blue: '#D3E0FF', poolOpacity: 0.9 },
   paint: {
     body: ['rgba(255, 255, 255, 0.80)', 'rgba(255, 255, 255, 0.50)'],
     glow: 'rgba(255, 255, 255, 0.6)',
@@ -111,15 +109,13 @@ export const DARK: Palette = {
   violetTint: 'rgba(168, 139, 255, 0.16)',
   up: '#4ADE9B',
   upWash: 'rgba(74, 222, 155, 0.14)',
-  chartArea: 'rgba(159, 133, 247, 0.30)',
-  chartLine: 'rgba(159, 133, 247, 0.55)',
   touchGlow: 'rgba(255, 107, 107, 0.8)',
   disabledFill: 'rgba(108, 71, 214, 0.35)',
   dotIdle: 'rgba(168, 139, 255, 0.3)',
   tabBar: 'rgba(22, 18, 44, 0.88)',
   topBarEdge: 'rgba(255, 255, 255, 0.08)',
   blurTint: 'dark',
-  backdrop: { glow: '#2B2363', violet: '#3D2794', blue: '#16306E', poolOpacity: 0.8, band: 0.035 },
+  backdrop: { glow: '#2B2363', violet: '#3D2794', blue: '#16306E', poolOpacity: 0.8 },
   paint: {
     body: ['rgba(255, 255, 255, 0.11)', 'rgba(255, 255, 255, 0.04)'],
     glow: 'rgba(255, 255, 255, 0.07)',
