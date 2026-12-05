@@ -9,6 +9,7 @@ import { type Candle, type Cover, explorerTx, landed, mechaApi, useChart, useCov
 import { useSignAndSend } from '@/features/mecha/data-access/use-sign-and-send'
 import {
   ActionButton,
+  Disclosure,
   Glass,
   Screen,
   SolanaMark,
@@ -17,16 +18,17 @@ import {
   T,
   TextLink,
 } from '@/features/mecha/ui/instrument'
-import { clock, friendlyError, musdc, usd } from '@/features/mecha/ui/mecha-ui'
+import { friendlyError, musdc, usd } from '@/features/mecha/ui/mecha-ui'
 import { usePalette } from '@/features/mecha/ui/theme'
 import { Sparkline } from '@/features/mecha/ui/sparkline'
+
+const utc = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)} UTC`
 
 // The keeper records "replay: <feed>, <ISO time of the recorded candle>" for a replay, or the live feed's name.
 function touchDetail(touch: NonNullable<Cover['touch']>): { when: string; t: number; source: string } {
   const replay = /^replay: (.+), (\d{4}-\d\d-\d\dT[\d:.]+Z)$/.exec(touch.source)
-  if (replay)
-    return { when: `${replay[2]!.slice(11, 16)} UTC`, t: Date.parse(replay[2]!), source: `${replay[1]}, replayed` }
-  return { when: clock(touch.at), t: touch.at, source: touch.source }
+  if (replay) return { when: utc(Date.parse(replay[2]!)), t: Date.parse(replay[2]!), source: `${replay[1]}, replayed` }
+  return { when: utc(touch.at), t: touch.at, source: touch.source }
 }
 
 function left(ms: number): string {
@@ -34,42 +36,43 @@ function left(ms: number): string {
   return min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min left` : `${min} min left`
 }
 
+// One clock per cover: a replay runs on 3 Dec's clock (UTC), sped up; a live cover on today's (UTC).
+function clockOf(c: Cover, nowMs: number, candles?: Candle[]) {
+  if (c.mode !== 'replay' || !candles || candles.length < 2) return { now: utc(nowMs), end: utc(c.endTs * 1000), at: nowMs }
+  const step = candles[1]!.t - candles[0]!.t
+  const start = candles[0]!.t
+  const span = candles[candles.length - 1]!.t + step - start
+  const progress = Math.min(1, Math.max(0, (nowMs - c.createdAt) / ((c.playEndsAt ?? c.endTs * 1000) - c.createdAt)))
+  return { now: utc(start + progress * span), end: utc(start + span), at: start + progress * span }
+}
+
 // The state in a word or two. "Ready to claim" until the payout is in the wallet.
-function status(
-  c: Cover,
-  nowMs: number,
-  claimed: boolean,
-): { text: string; tone: 'violet' | 'liq' | 'up' } {
-  if (c.resolved?.side === 'yes') {
-    const unclaimed = !claimed && c.traderYes > 0
-    return { text: unclaimed ? 'Ready to claim' : 'Paid out', tone: 'up' }
-  }
+function status(c: Cover, nowMs: number, claimed: boolean): { text: string; tone: 'violet' | 'liq' | 'up' } {
+  if (c.resolved?.side === 'yes') return { text: !claimed && c.traderYes > 0 ? 'Ready to claim' : 'Claimed', tone: 'up' }
   if (c.resolved?.side === 'no') return { text: 'Expired', tone: 'violet' }
   if (c.touch) return { text: 'Touched', tone: 'liq' }
-  if (nowMs / 1000 >= c.endTs) return { text: 'Settling', tone: 'violet' }
-  if (c.frozen?.reason === 'near-barrier') return { text: 'Near the level', tone: 'liq' }
-  return { text: 'Covering', tone: 'violet' }
+  if (nowMs / 1000 >= c.endTs) return { text: 'Confirming', tone: 'violet' }
+  if (c.frozen?.reason === 'near-barrier') return { text: 'Near liquidation', tone: 'liq' }
+  return { text: 'Active', tone: 'violet' }
 }
 
 // The state as a sentence: what happened and what comes next.
-function explain(c: Cover, nowMs: number, claimed: boolean): string {
-  const level = c.level.toFixed(2)
-  const pays = `${c.payout} mUSDC`
-  const until = clock(c.endTs * 1000)
+function explain(c: Cover, nowMs: number, claimed: boolean, end: string): string {
+  const level = usd(c.level)
+  const pays = musdc(c.payout)
   if (c.resolved?.side === 'yes') {
-    const hit = (c.touch?.price ?? c.level).toFixed(2)
+    const hit = usd(c.touch?.price ?? c.level)
     return !claimed && c.traderYes > 0
-      ? `SOL touched ${hit}, so the cover pays ${pays}. Claim it below.`
+      ? `You won ${pays}. Claim it to move it to your wallet.`
       : `SOL touched ${hit}. The ${pays} are in your wallet.`
   }
-  if (c.resolved?.side === 'no') return `SOL never touched ${level}. The cover expired; it cost ${musdc(c.premium, 2)}.`
+  if (c.resolved?.side === 'no') return `SOL stayed above ${level}. No payout; the cover cost ${musdc(c.premium, 2)}.`
   if (c.touch) {
-    const at = touchDetail(c.touch).when
-    return `SOL touched ${c.touch.price.toFixed(2)} at ${at}. You can claim ${pays} when the cover ends at ${until}.`
+    return `SOL touched ${usd(c.touch.price)} at ${touchDetail(c.touch).when}. Your ${pays} unlock when the cover ends at ${end}.`
   }
-  if (nowMs / 1000 >= c.endTs) return `The cover ended at ${until}. Settling it on Solana…`
-  if (c.frozen?.reason === 'near-barrier') return `SOL is close to ${level}. If it touches before ${until}, you get ${pays}.`
-  return `If SOL touches ${level} before ${until}, you get ${pays}, even if it recovers.`
+  if (nowMs / 1000 >= c.endTs) return 'The cover ended. Confirming the result on Solana…'
+  if (c.frozen?.reason === 'near-barrier') return `SOL is close to ${level}. If it touches before ${end}, you get ${pays}.`
+  return `If SOL touches ${level} before ${end}, you get ${pays}, even if it bounces back.`
 }
 
 // How much of the window has gone by, eased between refreshes.
@@ -105,13 +108,14 @@ function CoverRow({
   onClaim: () => void
 }) {
   const C = usePalette()
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const done = claimed !== undefined
   const s = status(cover, nowMs, done)
   const touch = cover.touch ? touchDetail(cover.touch) : null
   const canClaim = cover.resolved?.side === 'yes' && (done || cover.traderYes > 0)
   const active = !cover.resolved && nowMs / 1000 < cover.endTs
-  const span = cover.endTs * 1000 - cover.createdAt
-  const elapsed = Math.min(1, Math.max(0, (nowMs - cover.createdAt) / span))
+  const clockNow = clockOf(cover, nowMs, candles)
+  const elapsed = Math.min(1, Math.max(0, (nowMs - cover.createdAt) / (cover.endTs * 1000 - cover.createdAt)))
 
   return (
     <Animated.View
@@ -123,14 +127,32 @@ function CoverRow({
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
           <SolanaMark size={18} />
           <Text style={[T.strong, { color: C.text, flex: 1, fontVariant: ['tabular-nums'] }]}>
-            Solana under {usd(cover.level)}
+            SOL at {usd(cover.level)} or lower
           </Text>
           <StatusText tone={s.tone}>{s.text}</StatusText>
         </View>
 
         <Text accessibilityLiveRegion="polite" style={[T.row, { color: C.text }]}>
-          {explain(cover, nowMs, done)}
+          {explain(cover, nowMs, done, clockNow.end)}
         </Text>
+
+        {canClaim ? (
+          done ? (
+            <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
+              <Text style={[T.row, { color: C.text }]}>Claimed {musdc(cover.payout)}.</Text>
+              <TextLink label="View claim transaction" url={claimed && explorerTx(claimed)} />
+            </View>
+          ) : (
+            <View style={{ gap: 6 }}>
+              <ActionButton
+                disabled={claiming}
+                label={claiming ? 'Approve in your wallet…' : `Claim ${musdc(cover.payout)}`}
+                onPress={onClaim}
+              />
+              <Text style={[T.label, { color: C.steel, textAlign: 'center' }]}>Your wallet will ask you to approve.</Text>
+            </View>
+          )
+        ) : null}
 
         {candles ? (
           <Sparkline
@@ -138,16 +160,17 @@ function CoverRow({
             height={64}
             level={cover.level}
             touch={touch && cover.touch ? { t: touch.t, price: cover.touch.price } : undefined}
+            until={cover.mode === 'replay' && active ? clockNow.at : undefined}
           />
         ) : null}
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Stat label="Cost" value={cover.premium.toFixed(2)} />
-          <Stat label="Payout" value={String(cover.payout)} />
+          <Stat label="You paid" note="mUSDC" value={cover.premium.toFixed(2)} />
+          <Stat label="Payout" note="mUSDC" value={String(cover.payout)} />
           {cover.touch ? (
-            <Stat label="Touch" note={touch?.when} tone="liq" value={cover.touch.price.toFixed(2)} />
+            <Stat label="Touched" note={touch?.when} tone="liq" value={cover.touch.price.toFixed(2)} />
           ) : cover.lowest ? (
-            <Stat label="Lowest" value={cover.lowest.price.toFixed(2)} />
+            <Stat label="Lowest so far" note={`needs ${cover.level.toFixed(2)}`} value={cover.lowest.price.toFixed(2)} />
           ) : (
             <View />
           )}
@@ -157,33 +180,27 @@ function CoverRow({
           <View style={{ gap: 6 }}>
             <TimeBar fraction={elapsed} />
             <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>
+              {cover.mode === 'replay' ? `Replay at ${clockNow.now} · ` : ''}
               {left(cover.endTs * 1000 - nowMs)}
             </Text>
           </View>
         ) : null}
 
-        {touch ? <Text style={[T.label, { color: C.steel }]}>Source: {touch.source}</Text> : null}
-
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
-          <TextLink label="Purchase tx" url={cover.buyTx} />
-          <TextLink label="Settlement tx" url={cover.resolved?.tx} />
-          <TextLink label="Market account" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
-        </View>
-
-        {canClaim ? (
-          done ? (
-            <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
-              <Text style={[T.row, { color: C.text }]}>Claimed {musdc(cover.payout)}.</Text>
-              <TextLink label="View claim transaction" url={claimed && explorerTx(claimed)} />
+        <Disclosure label="Details" onToggle={() => setDetailsOpen((o) => !o)} open={detailsOpen}>
+          {detailsOpen ? (
+            <View style={{ gap: 10, paddingBottom: 4 }}>
+              <Text style={[T.label, { color: C.steel }]}>
+                Market on pm-AMM: SOL at {usd(cover.level)} or lower before {clockNow.end}.
+                {touch ? ` Touch source: ${touch.source}.` : ''}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 20 }}>
+                <TextLink label="Purchase" url={cover.buyTx} />
+                <TextLink label="Settlement" url={cover.resolved?.tx} />
+                <TextLink label="Market" url={`https://explorer.solana.com/address/${cover.market}?cluster=devnet`} />
+              </View>
             </View>
-          ) : (
-            <ActionButton
-              disabled={claiming}
-              label={claiming ? 'Claiming…' : `Claim ${musdc(cover.payout)}`}
-              onPress={onClaim}
-            />
-          )
-        ) : null}
+          ) : null}
+        </Disclosure>
       </Glass>
     </Animated.View>
   )
@@ -220,36 +237,20 @@ export function MechaFeatureCovers() {
   })
 
   const list = covers.data ?? []
-  const paidOut = list.filter((c) => c.resolved?.side === 'yes').reduce((sum, c) => sum + c.payout, 0)
-  const cost = list.reduce((sum, c) => sum + c.premium, 0)
-  const net = paidOut - cost
+  const resolved = list.filter((c) => c.resolved)
+  const won = resolved.filter((c) => c.resolved?.side === 'yes').reduce((sum, c) => sum + c.payout, 0)
+  const spent = resolved.reduce((sum, c) => sum + c.premium, 0)
+  const net = won - spent
 
   return (
     <Screen>
-      {list.length ? (
-        <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 4, paddingVertical: 24 }}>
-          <View style={{ gap: 4 }}>
-            <Text style={[T.body, { color: C.steel }]}>Paid out</Text>
-            <Text style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]}>{paidOut.toFixed(2)}</Text>
-            <Text style={[T.label, { color: C.steel }]}>mUSDC, devnet</Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={[T.body, { color: C.steel }]}>Net</Text>
-            <Text style={[T.figure, { color: net >= 0 ? C.up : C.liq, fontSize: 28, lineHeight: 34 }]}>
-              {`${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}
-            </Text>
-            <Text style={[T.label, { color: C.steel, fontVariant: ['tabular-nums'] }]}>Cost {cost.toFixed(2)}</Text>
-          </View>
-        </Glass>
-      ) : null}
-
       <View
         style={{
           alignItems: 'baseline',
           flexDirection: 'row',
           justifyContent: 'space-between',
           paddingBottom: 14,
-          paddingTop: 24,
+          paddingTop: 4,
         }}
       >
         <Text accessibilityRole="header" style={[T.page, { color: C.text }]}>
@@ -274,8 +275,8 @@ export function MechaFeatureCovers() {
         </Glass>
       ) : covers.data && list.length === 0 ? (
         <Glass style={{ gap: 14 }}>
-          <Text style={[T.body, { color: C.text }]}>No covers yet.</Text>
-          <ActionButton label="Open a cover" onPress={() => router.push('/cover' as Href)} />
+          <Text style={[T.body, { color: C.text }]}>No covers yet. The 3 Dec replay takes about 7 minutes.</Text>
+          <ActionButton label="Buy a cover" onPress={() => router.push('/cover' as Href)} />
         </Glass>
       ) : null}
 
@@ -296,6 +297,18 @@ export function MechaFeatureCovers() {
           />
         ))}
       </View>
+
+      {resolved.length ? (
+        <Glass style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
+          <Stat label="Payouts won" note="mUSDC" value={won.toFixed(2)} />
+          <Stat label="Paid for covers" note="mUSDC" value={spent.toFixed(2)} />
+          <View style={{ alignItems: 'flex-end', gap: 2 }}>
+            <Text style={[T.label, { color: C.steel }]}>Net</Text>
+            <Text style={[T.stat, { color: net >= 0 ? C.up : C.liq }]}>{`${net >= 0 ? '+' : '−'}${Math.abs(net).toFixed(2)}`}</Text>
+            <Text style={[T.label, { color: C.steel }]}>finished covers</Text>
+          </View>
+        </Glass>
+      ) : null}
     </Screen>
   )
 }

@@ -373,7 +373,7 @@ export function WickChart({
                   </Text>
                   {touchedLevel ? (
                     <Text style={[T.axis, { color: C.accent, fontWeight: '700', textAlign: 'center' }]}>
-                      {payout ? `Mecha pays ${payout} mUSDC here` : 'Mecha pays here'}
+                      {payout ? `A cover pays ${payout} mUSDC here` : 'A cover pays here'}
                     </Text>
                   ) : null}
                 </Animated.View>

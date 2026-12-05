@@ -23,7 +23,7 @@ import {
   T,
   TextLink,
 } from '@/features/mecha/ui/instrument'
-import { clock, friendlyError, musdc, pct, usd } from '@/features/mecha/ui/mecha-ui'
+import { friendlyError, musdc, pct, usd } from '@/features/mecha/ui/mecha-ui'
 import { usePalette } from '@/features/mecha/ui/theme'
 import { WickChart } from '@/features/mecha/ui/wick-chart'
 
@@ -34,15 +34,6 @@ const PAYOUTS = [10, 20, 50]
 
 type Source = 'replay' | 'live'
 type Result = { text: string; link?: string }
-
-function Section({ title }: { title: string }) {
-  const C = usePalette()
-  return (
-    <Text accessibilityRole="header" style={[T.strong, { color: C.text, paddingTop: 28 }]}>
-      {title}
-    </Text>
-  )
-}
 
 export function MechaFeatureCover() {
   const C = usePalette()
@@ -56,6 +47,7 @@ export function MechaFeatureCover() {
   const [hours, setHours] = useState(8)
   const [payout, setPayout] = useState(20)
   const [pricingOpen, setPricingOpen] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const [playKey, setPlayKey] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
 
@@ -99,7 +91,7 @@ export function MechaFeatureCover() {
     },
     onSuccess: ({ cover, signature }) => {
       setResult({
-        text: `Covered. You get ${musdc(cover.payout)} if SOL touches ${usd(cover.level)}.`,
+        text: `Covered: you get ${musdc(cover.payout)} if SOL touches ${usd(cover.level)}.`,
         link: signature ? explorerTx(signature) : undefined,
       })
       router.push('/covers' as Href)
@@ -109,8 +101,8 @@ export function MechaFeatureCover() {
 
   const faucet = useMutation({
     mutationFn: () => mechaApi.faucet(account!.address),
-    onSuccess: () => setResult({ text: 'Test tokens sent to your wallet.' }),
-    onError: (e) => setResult({ text: friendlyError(e, 'get test tokens') }),
+    onSuccess: () => setResult({ text: 'Free test mUSDC sent to your wallet.' }),
+    onError: (e) => setResult({ text: friendlyError(e, 'get test mUSDC') }),
   })
 
   const connectWallet = () =>
@@ -118,21 +110,23 @@ export function MechaFeatureCover() {
       if (!/cancel/i.test(String(e))) setResult({ text: friendlyError(e, 'connect your wallet') })
     })
 
-  const premium = quote.data?.premium
+  // Shown rounded up to the cent, so the price on screen is never under the price charged.
+  const premium = quote.data && Math.ceil(quote.data.premium * 100) / 100
 
   // A cover still running, for the banner at the top.
   const mine = useCovers(account?.address)
   const active = mine.data?.find((c) => !c.resolved && c.endTs * 1000 > mine.dataUpdatedAt)
 
   const action = !account
-    ? { label: 'Connect wallet to cover', onPress: connectWallet, disabled: false }
+    ? { label: 'Connect wallet', onPress: connectWallet, disabled: false }
     : buy.isPending
-      ? { label: 'Opening the cover…', onPress: () => undefined, disabled: true }
+      ? { label: 'Confirm in your wallet…', onPress: () => undefined, disabled: true }
       : {
-          label: premium ? `Cover ${effectiveHours} hours for ${musdc(premium, 2)}` : 'Cover',
+          label: premium ? `Buy cover for ${musdc(premium, 2)}` : 'Buy cover',
           onPress: () => buy.mutate(),
           disabled: !quote.data,
         }
+  const window = source === 'replay' ? 'the next 8 hours' : `the next ${hours} hours`
 
   return (
     <Screen>
@@ -147,55 +141,36 @@ export function MechaFeatureCover() {
           ]}
         >
           <Text style={[T.row, { color: C.text, flex: 1, fontWeight: '600' }]}>
-            Covered until {clock(active.endTs * 1000)}. Pays {musdc(active.payout)} if SOL touches{' '}
-            {active.level.toFixed(2)}.
+            Active cover: pays {musdc(active.payout)} if SOL touches {usd(active.level)}.
           </Text>
           <Ionicons color={C.accent} name="chevron-forward" size={18} />
         </Pressable>
       ) : null}
 
-      <View style={{ gap: 2, paddingTop: 4 }}>
-        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-          <SolanaMark size={20} />
-          <Text style={[T.strong, { color: C.text }]}>
-            {source === 'replay'
-              ? 'Solana (SOL) · 10x long'
-              : picked
-                ? `Solana (SOL) · ${picked.side}`
-                : 'Your Phoenix position'}
-          </Text>
-        </View>
-        <Text style={[T.label, { color: C.steel }]}>
-          {source === 'replay' ? 'Replay of 3 Dec: entry at 07:00 UTC' : picked ? 'Entry price, from Phoenix' : ' '}
-        </Text>
-        <SwapText style={[T.figure, { color: C.text, marginTop: 8 }]} text={entry ? usd(entry) : '–'} />
-        {entry && liquidation ? (
-          <Text style={[T.row, { color: C.liq, fontVariant: ['tabular-nums'], fontWeight: '600' }]}>
-            Liquidates at {usd(liquidation)} ({pct((liquidation - entry) / entry, 1)})
-          </Text>
-        ) : null}
-      </View>
+      <Text accessibilityRole="header" style={[T.page, { color: C.text }]}>
+        Get paid if SOL touches your liquidation price
+      </Text>
+      <Text style={[T.row, { color: C.steel, paddingTop: 4 }]}>Even if the price bounces back before your cover ends.</Text>
 
-      <Section title="Position" />
-      <View style={{ paddingTop: 12 }}>
+      <View style={{ paddingTop: 16 }}>
         <Pills<Source>
-          label="Position"
+          label="Position to cover"
           onChange={(v) => {
             setSource(v)
             setResult(null)
           }}
           options={[
             { value: 'replay', label: '3 Dec replay' },
-            { value: 'live', label: 'Phoenix' },
+            { value: 'live', label: 'My Phoenix position' },
           ]}
           value={source}
         />
       </View>
 
       {source === 'live' ? (
-        <Glass style={{ gap: 12, marginTop: 20 }}>
+        <Glass style={{ gap: 12, marginTop: 16 }}>
           <Text nativeID="phoenix-wallet-label" style={[T.row, { color: C.steel }]}>
-            Phoenix wallet address
+            Your wallet address on Phoenix, a Solana perps exchange
           </Text>
           <TextInput
             accessibilityLabel="Phoenix wallet address"
@@ -210,7 +185,7 @@ export function MechaFeatureCover() {
           />
           <ActionButton
             disabled={!phoenixWallet.trim() || phoenix.isPending}
-            label={phoenix.isPending ? 'Reading Phoenix…' : 'Read positions'}
+            label={phoenix.isPending ? 'Reading Phoenix…' : 'Read my positions'}
             onPress={() => {
               setPicked(null)
               phoenix.mutate(phoenixWallet.trim())
@@ -237,8 +212,8 @@ export function MechaFeatureCover() {
                   <View style={[styles.radio, { borderColor: selected ? C.accent : C.edge }]}>
                     {selected ? <View style={[styles.radioDot, { backgroundColor: C.accent }]} /> : null}
                   </View>
-                  <Text style={[T.strong, { color: C.text, flex: 1 }]}>Solana (SOL) {p.side}</Text>
-                  <StatusText tone="liq">{`Liquidation ${p.liquidationPrice.toFixed(2)}`}</StatusText>
+                  <Text style={[T.strong, { color: C.text, flex: 1 }]}>SOL {p.side}</Text>
+                  <StatusText tone="liq">{`Liquidation ${usd(p.liquidationPrice)}`}</StatusText>
                 </Pressable>
               )
             })}
@@ -248,108 +223,124 @@ export function MechaFeatureCover() {
             </Text>
           ) : null}
           {picked?.side === 'short' ? (
-            <Text style={[T.row, { color: C.text }]}>
-              Shorts are not covered yet: Mecha covers a fall to a long’s liquidation price.
-            </Text>
+            <Text style={[T.row, { color: C.text }]}>Only longs can be covered for now.</Text>
           ) : null}
         </Glass>
       ) : null}
 
-      {chart.data && (source === 'replay' || picked) ? (
-        <View style={{ paddingTop: 20 }}>
-          <WickChart
-            candles={chart.data.candles}
-            entry={entry}
-            level={liquidation}
-            onPlay={source === 'replay' ? () => setPlayKey((k) => k + 1) : undefined}
-            payout={payout}
-            playKey={playKey}
-          />
+      {entry && liquidation ? (
+        <View style={{ gap: 4, paddingTop: 20 }}>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+            <SolanaMark size={20} />
+            <Text style={[T.strong, { color: C.text }]}>
+              {source === 'replay' ? 'SOL · 10x long · 3 Dec, 07:00 UTC' : `SOL · ${picked?.side} · from Phoenix`}
+            </Text>
+          </View>
+          <Text style={[T.row, { color: C.text, fontVariant: ['tabular-nums'] }]}>
+            Entry {usd(entry)} · liquidation{' '}
+            <Text style={{ color: C.liq, fontWeight: '600' }}>
+              {usd(liquidation)} ({pct((liquidation - entry) / entry, 1)})
+            </Text>
+          </Text>
+          <Text style={[T.label, { color: C.steel }]}>
+            Liquidation: at that price the exchange closes the trade and the margin is lost.
+          </Text>
         </View>
       ) : null}
 
-      <Section title="Payout (mUSDC)" />
-      <View style={{ paddingTop: 12 }}>
-        <Pills<number>
-          label="Payout in mUSDC"
-          onChange={setPayout}
-          options={PAYOUTS.map((p) => ({ value: p, label: String(p) }))}
-          value={payout}
-        />
-      </View>
       {liquidation ? (
-        <Text style={[T.row, { color: C.steel, paddingTop: 8 }]}>
-          Paid if SOL touches <Text style={{ color: C.liq, fontWeight: '600' }}>{usd(liquidation)}</Text>, even if it
-          recovers.
-        </Text>
-      ) : null}
-
-      <Section title="Cover window" />
-      {source === 'replay' ? (
-        <Text style={[T.row, { color: C.steel, paddingTop: 8 }]}>
-          In the replay, the 8 hours of 3 Dec play out in about 7 minutes.
-        </Text>
-      ) : null}
-      {source === 'live' ? (
-        <View style={{ paddingTop: 12 }}>
-          <Pills<number>
-            label="Cover window"
-            onChange={setHours}
-            options={WINDOWS.map((h) => ({ value: h, label: `${h} h` }))}
-            value={hours}
-          />
-        </View>
-      ) : null}
-
-      <Glass style={{ gap: 12, marginTop: 12 }}>
-        <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <View style={{ gap: 2 }}>
-            <Text style={[T.row, { color: C.steel }]}>You pay</Text>
-            <SwapText
-              style={[T.figure, { color: premium ? C.text : C.steel, fontSize: 28, lineHeight: 34 }]}
-              text={premium ? premium.toFixed(2) : quote.isFetching ? '…' : '–'}
-            />
-            <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
+        <Glass style={{ gap: 12, marginTop: 16 }}>
+          <View accessibilityLiveRegion="polite" style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <View style={{ gap: 2 }}>
+              <Text style={[T.row, { color: C.steel }]}>You pay now</Text>
+              <SwapText
+                style={[T.figure, { color: premium ? C.text : C.steel, fontSize: 28, lineHeight: 34 }]}
+                text={premium ? premium.toFixed(2) : quote.isFetching ? '…' : '–'}
+              />
+              <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end', gap: 2 }}>
+              <Text style={[T.row, { color: C.steel }]}>You get if it touches</Text>
+              <SwapText style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]} text={String(payout)} />
+              <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
+            </View>
           </View>
-          <View style={{ alignItems: 'flex-end', gap: 2 }}>
-            <Text style={[T.row, { color: C.steel }]}>You get</Text>
-            <SwapText style={[T.figure, { color: C.text, fontSize: 28, lineHeight: 34 }]} text={String(payout)} />
-            <Text style={[T.label, { color: C.steel }]}>mUSDC</Text>
-          </View>
-        </View>
-        {quote.error ? (
-          <Text style={[T.row, { color: C.text }]}>{friendlyError(quote.error, 'price the cover')}</Text>
-        ) : null}
-        <Rule />
-        <Disclosure
-          disabled={!quote.data}
-          label="How the price is set"
-          onToggle={() => setPricingOpen((o) => !o)}
-          open={pricingOpen}
-        >
-          {pricingOpen && quote.data ? (
-            <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
-              <DataRow label={`Chance of a touch in ${effectiveHours} h`} value={pct(quote.data.quotedProbability)} />
-              <DataRow label="Touch rate, last 365 days" value={pct(quote.data.baseProbability)} />
-              <DataRow label="Volatility, week vs year" value={`×${quote.data.volRatio.toFixed(2)}`} />
-              <DataRow label="Pool price" value={pct(quote.data.premium / quote.data.payout)} />
-            </Animated.View>
+          <Text style={[T.row, { color: C.text }]}>
+            Paid if SOL touches <Text style={{ color: C.liq, fontWeight: '600' }}>{usd(liquidation)}</Text> in {window}
+            , even if it bounces back. If it doesn’t, you lose the {premium ? premium.toFixed(2) : 'price'}.
+          </Text>
+          {source === 'replay' ? (
+            <Text style={[T.label, { color: C.steel }]}>
+              Replay: the 8 hours of 3 Dec play out in about 7 minutes, priced with data from before 07:00 UTC.
+            </Text>
           ) : null}
-        </Disclosure>
-      </Glass>
+          {quote.error ? (
+            <Text style={[T.row, { color: C.text }]}>{friendlyError(quote.error, 'price the cover')}</Text>
+          ) : null}
+          <Pills<number>
+            label="Payout in mUSDC"
+            onChange={setPayout}
+            options={PAYOUTS.map((p) => ({ value: p, label: `Get ${p}` }))}
+            value={payout}
+          />
+          {source === 'live' ? (
+            <Pills<number>
+              label="Cover window"
+              onChange={setHours}
+              options={WINDOWS.map((h) => ({ value: h, label: `${h} h` }))}
+              value={hours}
+            />
+          ) : null}
+          <Rule />
+          <Disclosure
+            disabled={!quote.data}
+            label="How the price is set"
+            onToggle={() => setPricingOpen((o) => !o)}
+            open={pricingOpen}
+          >
+            {pricingOpen && quote.data ? (
+              <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)}>
+                <DataRow label={`Chance SOL touches it in ${effectiveHours} h`} value={pct(quote.data.quotedProbability)} />
+                <DataRow label="How often this happened, past year" value={pct(quote.data.baseProbability)} />
+                <DataRow label="This week’s volatility vs the year" value={`×${quote.data.volRatio.toFixed(2)}`} />
+                <DataRow label="Price as % of payout" value={pct(quote.data.premium / quote.data.payout)} />
+              </Animated.View>
+            ) : null}
+          </Disclosure>
+          <Disclosure label="Rules" onToggle={() => setRulesOpen((o) => !o)} open={rulesOpen}>
+            {rulesOpen ? (
+              <Animated.View entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={{ gap: 8 }}>
+                <Text style={[T.row, { color: C.text }]}>
+                  Trigger: {source === 'replay' ? 'the replayed 1-minute lows of SOL on Binance' : 'the SOL mark price on Phoenix, checked every second'}.
+                </Text>
+                <Text style={[T.row, { color: C.text }]}>
+                  Your payout is held in an on-chain market (pm-AMM) and you claim it in your wallet when the window ends.
+                </Text>
+                <Text style={[T.row, { color: C.text }]}>Resolved by the Mecha keeper after the window ends. Trusted on devnet.</Text>
+                <Text style={[T.row, { color: C.text }]}>
+                  It pays on the price, not on your account: adding margin, funding or cross-margin can move your real liquidation.
+                </Text>
+              </Animated.View>
+            ) : null}
+          </Disclosure>
+        </Glass>
+      ) : null}
 
       <View style={{ paddingTop: 16 }}>
         <ActionButton disabled={action.disabled} label={action.label} onPress={action.onPress} />
       </View>
       {account ? (
-        <View style={{ paddingTop: 10 }}>
-          <ActionButton
-            disabled={faucet.isPending}
-            label={faucet.isPending ? 'Sending test tokens…' : 'Get test tokens'}
-            onPress={() => faucet.mutate()}
-            secondary
-          />
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          disabled={faucet.isPending}
+          hitSlop={8}
+          onPress={() => faucet.mutate()}
+          style={({ pressed }) => ({ alignItems: 'center', opacity: pressed ? 0.6 : 1, paddingTop: 14 })}
+        >
+          <Text style={[T.row, { color: C.accent, fontWeight: '600' }]}>
+            {faucet.isPending ? 'Sending free test mUSDC…' : 'Need test mUSDC? Get it free'}
+          </Text>
+        </Pressable>
       ) : null}
 
       <View accessibilityLiveRegion="polite">
@@ -361,8 +352,26 @@ export function MechaFeatureCover() {
         ) : null}
       </View>
 
+      {chart.data && (source === 'replay' || picked) ? (
+        <>
+          <Text accessibilityRole="header" style={[T.strong, { color: C.text, paddingTop: 32 }]}>
+            {source === 'replay' ? 'What happened on 3 Dec' : 'SOL, last 24 hours'}
+          </Text>
+          <View style={{ paddingTop: 12 }}>
+            <WickChart
+              candles={chart.data.candles}
+              entry={entry}
+              level={liquidation}
+              onPlay={source === 'replay' ? () => setPlayKey((k) => k + 1) : undefined}
+              payout={payout}
+              playKey={playKey}
+            />
+          </View>
+        </>
+      ) : null}
+
       <Text style={[T.label, { color: C.steel, paddingTop: 20, textAlign: 'center' }]}>
-        Pays on a price touch, not on your account. Devnet, test tokens.
+        mUSDC is test money on Solana devnet: nothing here is real.
       </Text>
     </Screen>
   )

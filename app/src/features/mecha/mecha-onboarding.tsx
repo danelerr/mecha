@@ -59,17 +59,17 @@ const SLIDES: { art: ReactNode | null; title: string; body: string }[] = [
   {
     art: <WickArt />,
     title: 'Liquidated while you sleep',
-    body: 'On 3 Dec, SOL fell 8% and was back three hours later. A 10x long was liquidated anyway.',
+    body: 'On 3 Dec, SOL fell 8% and was back three hours later. A 10x long was liquidated anyway: the exchange closed it and the margin was gone.',
   },
   {
     art: <WickArt paid />,
-    title: 'Cover the hours you’re away',
-    body: 'Pay a little now. If SOL touches your liquidation price before the cover ends, you get paid.',
+    title: 'Get paid if it touches',
+    body: 'Pay a little for the next hours. If SOL touches your liquidation price, you get a fixed payout, even if it bounces back. If it doesn’t, you lose what you paid.',
   },
   {
     art: null,
-    title: 'Try it on a real wick',
-    body: 'Replay 3 Dec on devnet with test tokens. A cover plays out in about 7 minutes.',
+    title: 'Try it on 3 Dec',
+    body: 'Replay that day with free test money on Solana devnet. Eight hours play out in about 7 minutes.',
   },
 ]
 
@@ -144,7 +144,7 @@ export function MechaOnboarding({ onDone }: { onDone: () => void }) {
       </View>
       <View style={{ paddingHorizontal: 24 }}>
         <ActionButton
-          label={last ? 'Get started' : 'Next'}
+          label={last ? 'Try the replay' : 'Next'}
           onPress={() => {
             if (last) return onDone()
             const next = pageRef.current + 1

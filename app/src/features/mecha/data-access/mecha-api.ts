@@ -70,6 +70,7 @@ export interface Cover {
   lowest?: PricePoint
   resolved?: { side: 'yes' | 'no'; tx?: string; at: number }
   traderYes: number
+  playEndsAt?: number
 }
 
 export interface Candle {

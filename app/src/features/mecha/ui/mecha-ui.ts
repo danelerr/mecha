@@ -29,7 +29,7 @@ export function friendlyError(error: unknown, action: string): string {
     return 'No Phoenix account at that address. Check the wallet address and try again.'
   }
   if (/insufficient|0x1\b|InsufficientBalance/i.test(raw)) {
-    return 'Not enough test tokens. Tap “Get test tokens”, then try again.'
+    return 'Not enough test mUSDC. Tap “Need test mUSDC? Get it free”, then try again.'
   }
   if (/faucet/i.test(raw)) return raw.charAt(0).toUpperCase() + raw.slice(1) + '.'
   return `Unable to ${action}. Try again in a moment.`

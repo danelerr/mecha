@@ -11,11 +11,14 @@ export function Sparkline({
   height = 56,
   level,
   touch,
+  until,
 }: {
   candles: Candle[]
   height?: number
   level: number
   touch?: { t: number; price: number }
+  /** Draws only up to this moment, on the full window's scale, so a running replay grows left to right. */
+  until?: number
 }) {
   const C = usePalette()
   const [width, setWidth] = useState(0)
@@ -27,11 +30,15 @@ export function Sparkline({
   const pad = (max - min) * 0.1
   const y = (p: number) => 4 + ((max + pad - p) / (max - min + pad * 2)) * (height - 8)
   const x = (i: number) => (i / (candles.length - 1)) * (width - 8) + 4
-  const points = candles.map((c, i) => `${x(i)},${y(c.c)}`).join(' ')
-  const area = `M${x(0)} ${y(candles[0]!.c)} ${candles
-    .slice(1)
-    .map((c, i) => `L${x(i + 1)} ${y(c.c)}`)
-    .join(' ')} L${x(candles.length - 1)} ${height} L${x(0)} ${height} Z`
+  const drawn = until === undefined ? candles : candles.filter((c) => c.t <= until)
+  const points = drawn.map((c, i) => `${x(i)},${y(c.c)}`).join(' ')
+  const area = drawn.length
+    ? `M${x(0)} ${y(drawn[0]!.c)} ${drawn
+        .slice(1)
+        .map((c, i) => `L${x(i + 1)} ${y(c.c)}`)
+        .join(' ')} L${x(drawn.length - 1)} ${height} L${x(0)} ${height} Z`
+    : ''
+  const showTouch = touch && (until === undefined || touch.t <= until)
   // The candle the touch fell in; before the first candle it sits on the first one.
   const touchIndex = touch
     ? Math.max(
@@ -59,7 +66,7 @@ export function Sparkline({
           <Path d={area} fill="url(#spark)" />
           <Line stroke={C.liq} strokeDasharray="4 4" strokeWidth={1} x1={0} x2={width} y1={y(level)} y2={y(level)} />
           <Polyline fill="none" points={points} stroke={C.chart} strokeLinejoin="round" strokeWidth={2} />
-          {touch ? (
+          {showTouch && touch ? (
             <Circle cx={x(touchIndex)} cy={y(touch.price)} fill={C.liq} r={4} stroke={C.surface} strokeWidth={2} />
           ) : null}
         </Svg>
