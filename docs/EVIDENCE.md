@@ -3,6 +3,25 @@
 Every run below used test tokens (mUSDC) on Solana devnet. The house is
 `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq`. Each cover is its own pm-AMM market; the trader holds YES.
 
+## 5 December 2026, test keypair: the touch published on chain
+
+`backend/scripts/e2e-replay.ts`, trader `2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW`, market
+`D2SZa5LKUfhupAa3SiYMPgQi3WACFFEULxogcExth3r7`, level 62.524. The first run after the keeper started publishing
+each touch as a memo, and after the replay was priced on the year before 3 December.
+
+- [Buy](https://explorer.solana.com/tx/ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7?cluster=devnet)
+  for 0.2766 mUSDC.
+- [House stops selling](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet)
+  at 63.36: it pulls all its liquidity from the market.
+- [Touch, on chain](https://explorer.solana.com/tx/4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54?cluster=devnet):
+  the memo reads `mecha touch market=D2SZa5…h3r7 price=62.35 level=62.524 at=2026-12-05T17:50:17.016Z
+  source=replay: Binance SOLUSDT 1m candles, 2026-12-03T12:10:00.000Z`. It landed 5 seconds after the keeper saw
+  the touch, minutes before the market could be resolved.
+- [Resolution YES](https://explorer.solana.com/tx/4gUsvHpDJgHY6PQ6ecXeuRZujhf7mn1pSsfjJfAwYH1kCSPEWbt7k5vrTvgLiD5mTbDx72mNy6Hcqz1266hTnGiw?cluster=devnet).
+- [Claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet):
+  20.38 mUSDC received, 20.10 net of the premium, although the house had pulled its liquidity before the touch.
+- [House redeems its side](https://explorer.solana.com/tx/5Zugx8PKzjQqLBGQg9Vt3Ea4AiNh3HVTJr6zXB7vFigFQoBV6qXW5hBjdT7sx95GcDc6DUK3SD27yPfU51YfrMyT?cluster=devnet).
+
 ## 4 December 2026, from the app: touch and payout
 
 Android emulator with Solana Mobile's fakewallet (`F68fVQXdZa1tiL5ceLDBoP2b7ysvhYmYVS4spDTPbRLt`), replaying the

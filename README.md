@@ -4,6 +4,9 @@ A cover for a perp position's liquidation price, bought by the hour from an Andr
 touches your liquidation level while the cover is open, it pays, even if the price recovers before the cover
 ends.
 
+One position, one question, one tap: how much do you want if the price touches your liquidation level? *Mecha* is
+Spanish for a candle's wick, the move this covers.
+
 Built for the Solana Perps and Prediction Markets hackathon (December 2026). **Everything runs on devnet with
 test tokens.** Phoenix is only read, never traded.
 
@@ -30,7 +33,13 @@ The tools traders have today don't cover that case:
   30 minutes before it). If the price recovers before expiry, as it did on 3 December, it pays nothing, even
   when the position was liquidated on the way down; Bybit's own Example 2 walks through that case.
 
-Mecha pays on the **touch** during the window.
+Traders describe it the same way: "Both of Solana and SUI dropped till my liquidation price and bounced back"
+([BitcoinTalk, April 2025](https://bitcointalk.org/index.php?topic=5537476.0)). Synthetix shipped
+["wick insurance"](https://blog.synthetix.io/wick-insurance/) for this in December 2025: on its own exchange, it
+delays a liquidation for a few minutes to see whether the price comes back. That keeps the position open; it pays
+nothing if the move lasts longer than the delay.
+
+Mecha pays on the **touch** during the window: a fixed amount, locked on chain when you buy.
 
 ## How it works
 
@@ -49,7 +58,8 @@ Mecha pays on the **touch** during the window.
                                                             pulls its liquidity (stops selling),
                                                             and 25 s before expiry it does too
                                                           · price ≤ level → records the touch and
-                                                            its source
+                                                            publishes it on chain (memo: price,
+                                                            level, time, source)
                                                           · after expiry → resolves YES or NO
  5. Claim ◄──────────────────────────────────────────────  unsigned claim tx
     Wallet signs the claim and the payout arrives in mUSDC
@@ -64,6 +74,24 @@ in the wallet.
 keeper plays the recorded 3 December path over about seven minutes (Binance SOLUSDT 1-minute candles, in
 `backend/data/`). Replays are labelled as replays everywhere.
 
+## What you have to trust, and what you don't
+
+- **The payout is locked on chain when you buy.** The cover is the YES side of a pm-AMM market, backed by the
+  market's collateral, not by a promise from the house. On 5 December the house pulled all its liquidity from a
+  market at 63.36, before the touch, and the trader's claim still paid 20.38 mUSDC (links under Evidence).
+- **The trigger is the part you trust today.** The keeper decides the touch from its price source. It publishes
+  each touch on chain the moment it sees it, in a memo transaction with the price, the level, the time and the
+  source, before the market can be resolved. That fixes when and on what the decision was made; it does not prove
+  the price. Production needs an oracle and an independent keeper.
+
+## Why Solana
+
+A cover worth buying for one night costs cents, so the fees around it have to cost much less. On devnet the
+trader's buy and claim cost 5,000 lamports each, 0.00001 SOL for the whole cover, against a premium of 0.28
+mUSDC. Each step confirms in seconds, so a trader can buy cover right before closing the app. The wallet signs
+on the phone through Mobile Wallet Adapter, positions are read from Phoenix, and every cover settles as a pm-AMM
+outcome token.
+
 ## The app
 
 <p>
@@ -71,16 +99,19 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
   <img src="docs/screens/5-pay.png" width="250" alt="Steps 2 and 3: the payout and what you pay">
 </p>
 
-- **One order ticket.** The position (the 3 December replay, or a Phoenix account by address), the payout
-  (10, 20 or 50 mUSDC) and the cover window, as short sections with segmented controls, then "you pay / you
-  get" and one button. How the price is set is one tap away.
+- **One screen to cover.** The offer comes first: what you pay now, what you get if SOL touches your
+  liquidation price, and one button. The position is the 3 December replay or your Phoenix position, read from
+  the wallet you connected (it is the wallet you trade with on Phoenix), or from any address you paste. Pick the
+  payout (10, 20 or 50 mUSDC) and, for a live cover, the window. How the price is set opens in place, step by
+  step: how often it happened, this week's volatility, the estimated chance, the price with Mecha's margin, and
+  what you pay on the pool.
 - **A chart drawn on the GPU** with Skia that tells the story by itself: the replay draws the fall, flashes as
   it crosses the liquidation line, marks "Mecha pays 20 mUSDC here" at the touch and "Back to 66.24, the long
   was liquidated anyway" where the price recovered. Pinch to zoom keeps the candle under your fingers in place;
   drag to pan while zoomed; double tap to zoom 2x and back; hold for a crosshair with the candle's time and price.
 - **My covers.** Each cover says in one sentence what happened and what comes next ("If SOL touches 62.52
   before 23:33, you get 20 mUSDC"), with its state, a sparkline with the level and the touch, a time bar, where
-  the touch price came from, and the Claim button.
+  the touch price came from, the Claim button, and links to the buy, the touch memo and the settlement.
 - **Glass, light or dark.** The header blurs what scrolls under it (expo-blur), the cards are painted with
   Skia, and a sun and moon toggle switches to a night palette (it follows the system until you pick). Colors
   meet 4.5:1 where the text actually sits, including the chart's notes over the red wash.
@@ -97,9 +128,10 @@ The price comes from data, not a model's assumptions (`backend/src/pricing.ts`):
 3. **Floor and margin:** a 1.5× margin and a 0.25% floor are added on top.
 
 A replay is priced as of the moment its position opened: the 3 December replay uses the year before 07:00 UTC
-that day, when the volatility factor was 1.01. It shows what a trader would have paid that morning, about
-0.27 mUSDC for 20 mUSDC of cover, and the demo's price does not move with today's market. Live covers use the
-year up to now.
+that day. It touched −7.7% in 0.64% of 8-hour windows, the volatility factor was 1.01, so the estimated chance
+is 0.65% and 0.98% with the margin. On the pool's curve, with its 2% fee, that is 0.2745 mUSDC for 20 mUSDC of
+cover (1.37%), shown as 0.28. The demo's price does not move with today's market. Live covers use the year up to
+now.
 
 What the trader pays is the **executable** premium on the pool's curve, which the app shows. With pool
 liquidity of 10× the payout, it was about 1.4× the quoted probability in our tests.
@@ -120,16 +152,21 @@ can't price this. The risk is in the jumps.
 
 ## Evidence (devnet)
 
-**It touches, and it pays.** The full cycle, driven from the app on an Android emulator with Solana Mobile's
-fakewallet, replaying the 3 December wick (4 December 2026):
-- [Buy](https://explorer.solana.com/tx/5heEuaMRLhukXiz6ffuxKx2ZUxksFknyhSpDJFSdps5Kk3HUkcxetiyQXwrGBakU7VScUhkpNx1jkgv4k58Mw6tv?cluster=devnet)
-  of 20 mUSDC of cover for 0.66 mUSDC.
-- [House stops selling](https://explorer.solana.com/tx/62pTAh1NCgE4EXNo1a4TvAoyMC1R4gAfGiAMzc7PX5JKXgtEF9cWmVZRwrguAnpLpge2t3FgwET2rG85jfKgcU7w?cluster=devnet)
+**It touches, and it pays.** The full cycle on the 3 December replay, at the demo's price, with the touch
+published on chain (5 December 2026, test keypair through the API):
+- [Buy](https://explorer.solana.com/tx/ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7?cluster=devnet)
+  of 20 mUSDC of cover for 0.28 mUSDC.
+- [House stops selling](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet)
   at 63.36, 1.3% above the level.
-- **Touch** recorded at 62.35, from the 12:10 UTC candle of the replay.
-- [Resolution YES](https://explorer.solana.com/tx/nKygbSNdhnba8wTiXU6i66nd2GKJqmDeojnUGHQPKn9Nzr22H4XDaF6iw5Kda1j59WxDQiP945uvLLRuxJNGchB?cluster=devnet).
-- [Claim](https://explorer.solana.com/tx/eCK3QcqE9jD45jcuaTWrjZ8L5fThpekmeNtqyMXSeUVUU9TGzeKnCkgKkuhonspMQp7sofA7Hu8RAevjXUdFPKH?cluster=devnet)
-  signed in the wallet from the app: 20.22 mUSDC received.
+- [Touch, on chain](https://explorer.solana.com/tx/4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54?cluster=devnet):
+  a memo with the price (62.35, the 12:10 UTC candle of the replay), the level, the time and the source, 5
+  seconds after the keeper saw it.
+- [Resolution YES](https://explorer.solana.com/tx/4gUsvHpDJgHY6PQ6ecXeuRZujhf7mn1pSsfjJfAwYH1kCSPEWbt7k5vrTvgLiD5mTbDx72mNy6Hcqz1266hTnGiw?cluster=devnet).
+- [Claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet):
+  20.38 mUSDC received.
+
+The same cycle was driven from the app on an Android emulator with Solana Mobile's fakewallet on 3 and
+4 December, before the price change and the touch memo; those runs are in `docs/EVIDENCE.md`.
 
 **It doesn't touch, and the house keeps the premium.** A live cover for one hour, its level 15% under the SOL
 mark from Phoenix (4 December 2026):
@@ -164,7 +201,12 @@ Every run, including the first full cycle on 3 December and the scripted ones, i
 ```sh
 cd backend && npm install
 MECHA_HOUSE_KEYPAIR=/path/to/devnet-only-keypair.json npm run serve   # API + keeper on :8787
+npm test   # pricing, touch frequency, the replay's low and the keeper's decisions
 ```
+
+The house funds each cover's market before the trader signs, so the API caps covers waiting for a signature (3
+per wallet and 10 in total over 10 minutes), caps the payout at 50 mUSDC, and refuses a cover the house can't
+fund. `MECHA_DEVNET_RPC` points it at a dedicated devnet RPC instead of the public one.
 
 Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 - `e2e-replay.ts`: buys a replay cover with a test keypair (`MECHA_TRADER_KEYPAIR`), waits for the touch and
@@ -183,7 +225,7 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 2. Start Metro (`npx expo start --dev-client`) and connect the phone to Metro and the API:
    `adb reverse tcp:8081 tcp:8081` and `adb reverse tcp:8787 tcp:8787`.
 3. Install an MWA wallet set to devnet (Solflare, or `npx solana-mobile device install fakewallet`).
-4. In the app, tap "Need test tokens? Get them free".
+4. In the app, tap "Need test mUSDC? Get it free".
 
 ## What was built when
 
