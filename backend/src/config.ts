@@ -5,7 +5,7 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { AnchorProvider, Wallet } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 
-export const DEVNET_RPC = process.env.MECHA_DEVNET_RPC ?? "https://api.devnet.solana.com";
+export const DEVNET_RPC = process.env.MECHA_DEVNET_RPC || "https://api.devnet.solana.com"; // empty means the public RPC
 export const PM_AMM_PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
 export const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"); // devnet mUSDC, 6 decimals
 export const MUSDC_FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet";
