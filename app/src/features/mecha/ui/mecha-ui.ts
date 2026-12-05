@@ -16,8 +16,11 @@ export function friendlyError(error: unknown, action: string): string {
   if (/TimeoutException|Timed out waiting/i.test(raw)) {
     return `The wallet did not respond. Open your wallet app, then try to ${action} again.`
   }
-  if (/declin|reject|cancel/i.test(raw)) {
+  if (/declin|reject/i.test(raw)) {
     return 'You declined the request in your wallet. Nothing was signed.'
+  }
+  if (/CancellationException|cancel/i.test(raw)) {
+    return `The wallet closed before answering. If you approved, it may still go through: check My covers.`
   }
   if (/UnknownHost|Network request failed|fetch failed|Failed to fetch/i.test(raw)) {
     return `Unable to reach the Mecha server. Check your connection, then try to ${action} again.`

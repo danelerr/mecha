@@ -6,7 +6,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
 
-import { explorerTx, mechaApi, type PhoenixPosition, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
+import { explorerTx, landed, mechaApi, type PhoenixPosition, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
 import { useSignAndSend } from '@/features/mecha/data-access/use-sign-and-send'
 import {
   ActionButton,
@@ -87,14 +87,20 @@ export function MechaFeatureCover() {
         payout,
         mode: source,
       })
-      const signature = await signAndSend(opened.transaction)
-      await mechaApi.reportBuy(opened.cover.market, signature).catch(() => undefined)
+      const market = opened.cover.market
+      let signature: string | undefined
+      try {
+        signature = await signAndSend(opened.transaction)
+      } catch (e) {
+        if (!(await landed(async () => (await mechaApi.cover(market)).traderYes > 0))) throw e
+      }
+      await mechaApi.reportBuy(market, signature).catch(() => undefined)
       return { cover: opened.cover, signature }
     },
     onSuccess: ({ cover, signature }) => {
       setResult({
         text: `Covered. You get ${musdc(cover.payout)} if SOL touches ${usd(cover.level)}.`,
-        link: explorerTx(signature),
+        link: signature ? explorerTx(signature) : undefined,
       })
       router.push('/covers' as Href)
     },

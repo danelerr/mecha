@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 
-import { type Candle, type Cover, explorerTx, mechaApi, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
+import { type Candle, type Cover, explorerTx, landed, mechaApi, useChart, useCovers } from '@/features/mecha/data-access/mecha-api'
 import { useSignAndSend } from '@/features/mecha/data-access/use-sign-and-send'
 import {
   ActionButton,
@@ -105,9 +105,10 @@ function CoverRow({
   onClaim: () => void
 }) {
   const C = usePalette()
-  const s = status(cover, nowMs, !!claimed)
+  const done = claimed !== undefined
+  const s = status(cover, nowMs, done)
   const touch = cover.touch ? touchDetail(cover.touch) : null
-  const canClaim = cover.resolved?.side === 'yes' && (claimed || cover.traderYes > 0)
+  const canClaim = cover.resolved?.side === 'yes' && (done || cover.traderYes > 0)
   const active = !cover.resolved && nowMs / 1000 < cover.endTs
   const span = cover.endTs * 1000 - cover.createdAt
   const elapsed = Math.min(1, Math.max(0, (nowMs - cover.createdAt) / span))
@@ -128,7 +129,7 @@ function CoverRow({
         </View>
 
         <Text accessibilityLiveRegion="polite" style={[T.row, { color: C.text }]}>
-          {explain(cover, nowMs, !!claimed)}
+          {explain(cover, nowMs, done)}
         </Text>
 
         {candles ? (
@@ -170,10 +171,10 @@ function CoverRow({
         </View>
 
         {canClaim ? (
-          claimed ? (
+          done ? (
             <View accessibilityLiveRegion="polite" style={{ gap: 8 }}>
               <Text style={[T.row, { color: C.text }]}>Claimed {musdc(cover.payout)}.</Text>
-              <TextLink label="View claim transaction" url={explorerTx(claimed)} />
+              <TextLink label="View claim transaction" url={claimed && explorerTx(claimed)} />
             </View>
           ) : (
             <ActionButton
@@ -204,8 +205,12 @@ export function MechaFeatureCovers() {
   const claim = useMutation({
     mutationFn: async (market: string) => {
       const { transaction } = await mechaApi.claim(market, account!.address)
-      const signature = await signAndSend(transaction)
-      return { market, signature }
+      try {
+        return { market, signature: await signAndSend(transaction) }
+      } catch (e) {
+        if (await landed(async () => (await mechaApi.cover(market)).traderYes === 0)) return { market, signature: '' }
+        throw e
+      }
     },
     onSuccess: ({ market, signature }) => {
       setClaimed((c) => ({ ...c, [market]: signature }))

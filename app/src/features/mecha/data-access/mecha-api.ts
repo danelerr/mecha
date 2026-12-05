@@ -101,13 +101,24 @@ export const mechaApi = {
     mode: 'live' | 'replay'
   }) =>
     call<{ cover: Cover; transaction: string; fairProbability: number }>('/cover', body),
-  reportBuy: (market: string, signature: string) => call<Cover>('/cover/bought', { market, signature }),
+  cover: (market: string) => call<Cover>(`/cover?market=${market}`),
+  reportBuy: (market: string, signature?: string) => call<Cover>('/cover/bought', { market, signature }),
   covers: (trader: string) => call<Cover[]>(`/covers?trader=${encodeURIComponent(trader)}`),
   claim: (market: string, trader: string) => call<{ transaction: string }>('/claim', { market, trader }),
   faucet: (wallet: string) => call<{ solTx: string | null }>('/faucet', { wallet }),
 }
 
 export const explorerTx = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`
+
+// A wallet can send a transaction and still close without answering. Before calling that a failure, check the
+// chain for a few seconds.
+export async function landed(check: () => Promise<boolean>) {
+  for (let i = 0; i < 8; i++) {
+    if (await check().catch(() => false)) return true
+    await new Promise((r) => setTimeout(r, 2_000))
+  }
+  return false
+}
 
 // The trader's covers, refreshed every few seconds while a screen shows them. Shared by both tabs.
 export function useCovers(trader?: string) {

@@ -387,7 +387,7 @@ export function WickChart({
                   <Text style={[T.axis, { color: C.text, fontWeight: '600', textAlign: 'right' }]}>
                     Back to {last.c.toFixed(2)} by {hhmm(last.t)}
                   </Text>
-                  <Text style={[T.axis, { color: C.steel, textAlign: 'right' }]}>The long was liquidated anyway</Text>
+                  <Text style={[T.axis, { color: C.steel, textAlign: 'right' }]}>Liquidated anyway</Text>
                 </Animated.View>
               ) : null}
 

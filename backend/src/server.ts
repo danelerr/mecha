@@ -112,7 +112,12 @@ const routes: Record<string, Handler> = {
     const payout = Number(url.searchParams.get("payout") ?? 20);
     const replay = url.searchParams.get("mode") === "replay" ? loadReplay(REPLAY) : null;
     const price = estimatePrice(await pricingCandles(replay), { distance, hours });
-    const q = quoteCover(seededPool(payout * POOL_MULTIPLE, price.quotedProbability), payout, price.quotedProbability);
+    // The pool as the buy will meet it: a minute in, once liquidity has decayed (see SIGNING_SECS).
+    const duration = replay ? REPLAY_DURATION_SECS : hours * 3600;
+    const f = Math.sqrt((duration - SIGNING_SECS) / duration);
+    const p0 = seededPool(payout * POOL_MULTIPLE, price.quotedProbability);
+    const pool = { reserveYes: p0.reserveYes * f, reserveNo: p0.reserveNo * f, lEff: p0.lEff * f };
+    const q = quoteCover(pool, payout, price.quotedProbability);
     return { ...price, hours, payout, premium: q.premium, effectivePrice: q.effectivePrice };
   },
 
@@ -200,12 +205,19 @@ const routes: Record<string, Handler> = {
     };
   },
 
-  // The app reports the signature of the buy it signed.
+  // The app reports the buy it signed. Without a signature (the wallet sent the buy but closed before answering),
+  // the buy is the latest transaction on the trader's account for this market's cover tokens.
   "POST /cover/bought": async (_url, req) => {
     const { market, signature } = await readJson(req);
     const cover = store.get(String(market));
     if (!cover) throw Object.assign(new Error("unknown market"), { status: 404 });
-    cover.buyTx = explorerTx(String(signature));
+    let sig = signature ? String(signature) : undefined;
+    if (!sig) {
+      const m = await client.fetchMarket(new PublicKey(cover.market));
+      const yes = m && getAssociatedTokenAddressSync(m.yesMint, new PublicKey(cover.trader));
+      sig = yes ? (await connection.getSignaturesForAddress(yes, { limit: 1 }))[0]?.signature : undefined;
+    }
+    if (sig) cover.buyTx = explorerTx(sig);
     store.put(cover);
     return cover;
   },
