@@ -213,8 +213,13 @@ published on chain (5 December 2026, test keypair through the API):
 - [Claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet):
   20.38 mUSDC received.
 
-The same cycle was driven from the app on an Android emulator with Solana Mobile's fakewallet on 3 and
-4 December, before the price change and the touch memo; those runs are in `docs/EVIDENCE.md`.
+**From the app on a physical phone, signed with Solflare** (Samsung S23, Mobile Wallet Adapter, 6 December 2026):
+[buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet)
+for 0.27 mUSDC, [touch on chain](https://explorer.solana.com/tx/2oTMC71kuRSruQ6seYq2vof1GipnPPYrqD32RPqp7eeP41jbiXq7vXDq5ZvZ2UonXnUcvPEHvjo3LwG9PKPDWUS9?cluster=devnet)
+at 62.35, [resolution YES](https://explorer.solana.com/tx/3qZ7f7GwC431RHApptqC65YNsie2eJ8TmnHHYB2S3cgUysKvCw1j3hhsfUncsnCvifRvP8qC3ZNwZjCsH7fk8P9K?cluster=devnet)
+and [claim](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet)
+of 20.30 mUSDC. The same cycle ran from the app on an Android emulator with Solana Mobile's fakewallet on 3 and
+4 December, and from the judges' page on Render; every run is in `docs/EVIDENCE.md`.
 
 **It doesn't touch, and the house keeps the premium.** A live cover for one hour, its level 15% under the SOL
 mark from Phoenix (4 December 2026):

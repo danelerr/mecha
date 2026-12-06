@@ -3,6 +3,19 @@
 Every run below used test tokens (mUSDC) on Solana devnet. The house is
 `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq`. Each cover is its own pm-AMM market; the trader holds YES.
 
+## 6 December 2026, from the app on a Samsung S23, signed with Solflare
+
+The Android app on a physical phone, with Solflare (`FLaVrJD8pxcdgdbuEPVz3outsGfE51AqpLe6zMmroAK`) through Mobile
+Wallet Adapter, replaying the 3 December wick. Market `5fPoeUWnnHQsAcjqBv3ymdxky6QYifw5RxAu9NooQsbT`.
+
+- [Buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet)
+  of 20 mUSDC of cover for 0.2729 mUSDC, approved in Solflare.
+- [House stops selling](https://explorer.solana.com/tx/5taWtHYbd9sRnGwjHwYjEstihr4AvDsUnma6dQvfqCEtJe7VwSmJxbCxWe1Buu8Fc7w58LdM3Tm5oLs98SgakLii?cluster=devnet).
+- [Touch, on chain](https://explorer.solana.com/tx/2oTMC71kuRSruQ6seYq2vof1GipnPPYrqD32RPqp7eeP41jbiXq7vXDq5ZvZ2UonXnUcvPEHvjo3LwG9PKPDWUS9?cluster=devnet) at 62.35.
+- [Resolution YES](https://explorer.solana.com/tx/3qZ7f7GwC431RHApptqC65YNsie2eJ8TmnHHYB2S3cgUysKvCw1j3hhsfUncsnCvifRvP8qC3ZNwZjCsH7fk8P9K?cluster=devnet).
+- [Claim](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet),
+  approved in Solflare: 20.30 mUSDC received.
+
 ## 5 December 2026, the judges' page on Render: a full run with no wallet
 
 [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try), market
