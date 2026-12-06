@@ -3,6 +3,18 @@
 Every run below used test tokens (mUSDC) on Solana devnet. The house is
 `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq`. Each cover is its own pm-AMM market; the trader holds YES.
 
+## 5 December 2026, the judges' page on Render: a full run with no wallet
+
+[mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try), market
+`BJVjz9WrFJ7WZ4XfsQfp6rZ9mgu7M7GePUmKkCSmHrp5`, bought by the server's test wallet
+`G4VchavCBHYVRnBSpxxvXB9LwtLnzwyY7Ef15piyKaFY` and claimed by the keeper.
+
+- [Buy](https://explorer.solana.com/tx/4haDFQJiNXEpebYkQKVPttvUQRZptJYgfW23rmkuoZDz6jmvtZ3C4Lup5U3hJgTfLkvMDCvLoRFWBJ3xqpVFXK43?cluster=devnet).
+- [House stops selling](https://explorer.solana.com/tx/4x4Us8YcEqndCkYJLoJBJjoRn8nZxPXD4eU7XY3cY5F1JM2BFAvpMy6Uygf69oEURyitmFDM4hgXBbNhPNGoc6iH?cluster=devnet) at 63.36.
+- [Touch, on chain](https://explorer.solana.com/tx/4eG17HQiT84LReZTy4FHxNM39vh1zpM6bLBsPvbrMnzt1G8BGeWVynqmdD69X4hWxBzPFGgantHfvpEayDWmqhY1?cluster=devnet) at 62.35.
+- [Resolution YES](https://explorer.solana.com/tx/5Aw1LWcXFVDMCUWTgdY6BS6AmRYJbg1r5jAzszt69isdEQYidRVtrxPxHFh62JrfWnSTZMwEEWgfcG3wiWc1t134?cluster=devnet).
+- [Claim](https://explorer.solana.com/tx/Apey25qq7bo7K9ETv1LWcZrbcCe4UCAFu8ihicoUvDTKVZ8hYsEwQMavteRziPxo3SduVSmqhdxvDYoohERqM1J?cluster=devnet).
+
 ## 5 December 2026, four attempts to cheat, answered on chain
 
 `backend/scripts/try-to-cheat.ts`, market `2J52U61B2EshmdDGuQmNrWPBiE5C5xes4XAdLUTQfo1D` (seeded at 1% with
