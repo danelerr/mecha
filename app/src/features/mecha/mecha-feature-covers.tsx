@@ -23,6 +23,8 @@ import { usePalette } from '@/features/mecha/ui/theme'
 import { Sparkline } from '@/features/mecha/ui/sparkline'
 
 const utc = (ms: number) => `${new Date(ms).toISOString().slice(11, 16)} UTC`
+// Rounded up to the cent, as the buy button shows it, so the price reads the same before and after the buy.
+const paid = (premium: number) => (Math.ceil(premium * 100) / 100).toFixed(2)
 
 // The keeper records "replay: <feed>, <ISO time of the recorded candle>" for a replay, or the live feed's name.
 function touchDetail(touch: NonNullable<Cover['touch']>): { when: string; t: number; source: string } {
@@ -66,7 +68,7 @@ function explain(c: Cover, nowMs: number, claimed: boolean, end: string): string
       ? `You won ${pays}. Claim it to move it to your wallet.`
       : `SOL touched ${hit}. The ${pays} are in your wallet.`
   }
-  if (c.resolved?.side === 'no') return `SOL stayed above ${level}. No payout; the cover cost ${musdc(c.premium, 2)}.`
+  if (c.resolved?.side === 'no') return `SOL stayed above ${level}. No payout; the cover cost ${paid(c.premium)} mUSDC.`
   if (c.touch) {
     return `SOL touched ${usd(c.touch.price)} at ${touchDetail(c.touch).when}. Your ${pays} unlock when the cover ends at ${end}.`
   }
@@ -165,7 +167,7 @@ function CoverRow({
         ) : null}
 
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Stat label="You paid" note="mUSDC" value={cover.premium.toFixed(2)} />
+          <Stat label="You paid" note="mUSDC" value={paid(cover.premium)} />
           <Stat label="Payout" note="mUSDC" value={String(cover.payout)} />
           {cover.touch ? (
             <Stat label="Touched" note={touch?.when} tone="liq" value={cover.touch.price.toFixed(2)} />
