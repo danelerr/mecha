@@ -40,14 +40,14 @@
     },
     {
       "id": "touch-memo-2026-12-05",
-      "proves": "The touch is published on chain 5 s after the keeper sees it, and the payout survives the house withdrawing its liquidity before the touch.",
+      "proves": "The touch is published on chain 5 s after the keeper sees it, and the payout survives the house withdrawing all its liquidity from the market.",
       "mode": "replay of 3 December 2026",
       "market": "D2SZa5LKUfhupAa3SiYMPgQi3WACFFEULxogcExth3r7",
       "trader": "2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW",
       "level": 62.524,
       "steps": [
         { "step": "buy", "signature": "ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7", "detail": "20 mUSDC of cover for 0.2766 mUSDC" },
-        { "step": "house stops selling", "signature": "2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ", "detail": "at 63.36, before the touch" },
+        { "step": "house stops selling", "signature": "2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ", "detail": "at 63.36 in the replay's prices" },
         { "step": "touch", "signature": "4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54", "detail": "memo: mecha touch market=D2SZ… price=62.35 level=62.524 at=2026-12-05T17:50:17.016Z source=replay: Binance SOLUSDT 1m candles, 2026-12-03T12:10:00.000Z" },
         { "step": "resolve", "signature": "4gUsvHpDJgHY6PQ6ecXeuRZujhf7mn1pSsfjJfAwYH1kCSPEWbt7k5vrTvgLiD5mTbDx72mNy6Hcqz1266hTnGiw", "detail": "YES" },
         { "step": "claim", "signature": "3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x", "detail": "20.38 mUSDC received" },

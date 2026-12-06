@@ -1,11 +1,12 @@
 # Mecha
 
 Cover for a perp position's liquidation price, bought by the hour from an Android phone. If the price touches
-your liquidation level while the cover is open, it pays a fixed amount, even if the price recovers before the
-cover ends. *Mecha* is Spanish for a candle's wick, the move it covers.
+your liquidation level while the cover is open, it pays the amount you chose, even if the price recovers before
+the cover ends. *Mecha* is Spanish for a candle's wick.
 
-Built for the Solana Perps and Prediction Markets hackathon (2–8 December 2026). **Devnet only, with test
-tokens.** Phoenix is only read, never traded.
+**Try it without a wallet:** [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try).
+**Devnet only, with test tokens.** Phoenix is only read, never traded. Built for the Solana Perps and Prediction
+Markets hackathon, 2–8 December 2026.
 
 <p>
   <img src="docs/screens/cover-2026-12-06.png" width="250" alt="Cover screen on a Samsung S23: pay 0.28 mUSDC, get 20 if SOL touches the liquidation price of a 10x long">
@@ -13,13 +14,45 @@ tokens.** Phoenix is only read, never traded.
   <img src="docs/screens/covers-2026-12-06.png" width="250" alt="My covers: an active cover with the replay clock, and one that paid out">
 </p>
 
+## The problem
+
+A 10x long on SOL is liquidated by a 7.7% drop. On 3 December 2026 SOL fell from 67.74 at 07:00 UTC to 62.35 at
+12:10 and was back at 66.24 by 15:00. A trader who held that long without watching the screen was liquidated at
+the bottom of a move that was already over. Over the year to 4 December 2026, SOL fell 7.7% inside an 8-hour block
+7 times out of 1,095, and all 7 times it closed the block back above that level (Binance SOLUSDT hourly candles;
+`npx tsx scripts/pitch-stats.ts` in `backend/` reproduces it).
+
+What traders have today does not pay in that case:
+- **A stop-loss** closes the position, and can fill below the liquidation price in a fast move.
+- **Option-based protection** settles on the price at expiry. Bybit's
+  [Perp Protect](https://www.bybit.com/en/help-center/article/Perp-Protect) uses the average index over the last
+  30 minutes, and its own Example 2 is this case: the position is liquidated, the price comes back, it pays nothing.
+- **Synthetix's ["wick insurance"](https://blog.synthetix.io/wick-insurance/)** (December 2025) delays a
+  liquidation on its own exchange for a few minutes. It keeps the position open, and pays nothing if the move lasts.
+
+A trader on BitcoinTalk, April 2025: "Both of Solana and SUI dropped till my liquidation price and bounced back"
+([thread](https://bitcointalk.org/index.php?topic=5537476.0)).
+
+Mecha pays on the **touch** during the window. The demo replays the 3 December wick, because a liquidation can't
+be caused on demand; a live cover watches Phoenix's SOL mark instead.
+
+## Terms used here
+
+| Term | Meaning |
+|---|---|
+| Cover | Pays the amount you chose if SOL's price touches a level before a set time. You pay a premium for it |
+| pm-AMM | An automated market maker for outcome tokens on Solana, built by a third party ([PREDICT](https://predict-pm-amm.dev)). Each cover is its own pm-AMM market, and the cover is that market's YES token |
+| House | Mecha's devnet wallet. It creates each market and provides its liquidity, so it is the other side of every cover |
+| Keeper | Mecha's server process. It watches the price, stops the house selling near the level, publishes the touch on chain and resolves the market |
+| mUSDC | Test USDC on devnet |
+| Replay | The recorded 3 December prices, played in about seven minutes |
+
 ## At a glance
 
 | | |
 |---|---|
-| What it is | An hourly touch cover on the liquidation price of a SOL long. Each cover is its own pm-AMM market |
 | Who it is for | A trader holding a leveraged SOL long on Phoenix (for example from Solflare Perps) who can't watch the screen tonight |
-| Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet |
+| Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet, about six minutes |
 | Proof | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), and the same runs as data in [`docs/evidence.json`](docs/evidence.json) |
 | Tests | `cd backend && npm test`: 15 tests (pricing, the keeper's decisions, the replay, the Phoenix reader) |
 | Built | During the hackathon, from 2 December 2026 (first commit `53e5e5e`); see [What was built when](#what-was-built-when) |
@@ -29,12 +62,11 @@ tokens.** Phoenix is only read, never traded.
 
 | Claim | Proof on devnet |
 |---|---|
-| A full cover works from a physical Android phone, signed with Solflare through Mobile Wallet Adapter | Samsung S23, 6 December: [buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet), [claim of 20.30 mUSDC](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet) |
-| The payout is locked on chain at purchase, not promised by the house | The house [pulled all its liquidity](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet) before the touch, and the [claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet) still paid 20.38 mUSDC |
+| A full cover works from the Android app, signed with Solflare through Mobile Wallet Adapter | Wallet `FLaV…roAK` on a Samsung S23, 6 December: [buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet), [claim of 20.30 mUSDC](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet) |
+| The payout is held by the market from the purchase: the house can't take it back (it still decides YES or NO, see [What you have to trust](#what-you-have-to-trust-and-what-you-dont)) | The house [withdrew all its liquidity](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet) from the market, and the [claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet) still paid 20.38 mUSDC |
 | Each touch is published on chain before the market can be resolved | [Memo](https://explorer.solana.com/tx/4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54?cluster=devnet) with price, level, time and source, 5 s after the keeper saw it |
-| A judge can run a full cover without a wallet | The judges' page above; a [run on Render](docs/EVIDENCE.md#5-december-2026-the-judges-page-on-render-a-full-run-with-no-wallet) with every step linked |
-| Cheating is answered by the program, on chain | The four attempts in the next table |
-| The price comes from data | A year of hourly SOL candles, this week's volatility and a 1.5× margin; each step shown in the app ([Pricing](#pricing)) |
+| A judge can run a full cover without a wallet | The judges' page; a [run on Render](docs/EVIDENCE.md#5-december-2026-the-judges-page-on-render-a-full-run-with-no-wallet) with every step linked |
+| The price is estimated from data, and each step is shown | A year of hourly SOL candles, this week's volatility and a 1.5× margin ([Pricing](#pricing)) |
 
 **Try to cheat it.** Four attempts sent to devnet with the client-side check turned off, so the pm-AMM program
 answered each one on chain (`backend/scripts/try-to-cheat.ts`, 5 December 2026):
@@ -46,42 +78,17 @@ answered each one on chain (`backend/scripts/try-to-cheat.ts`, 5 December 2026):
 | A trader buys cover after the house stopped selling, with the price at the level | [Rejected: InsufficientLiquidity (6004)](https://explorer.solana.com/tx/4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6?cluster=devnet) |
 | A trader claims a payout on a cover that lost | [Paid 0 mUSDC and burned the 6.48 losing tokens](https://explorer.solana.com/tx/YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR?cluster=devnet) |
 
-Not even the house can resolve early, nobody else can resolve, nobody can buy once the price is at the level, and
-a cover that lost pays nothing.
+What the program does not stop today: the house, as the market's creator, resolving NO after a touch. The touch
+memo makes that visible on chain; [the next version](#next-the-rules-in-our-own-program) removes it.
 
 **The hackathon's criteria, and where to see each one:**
 
 | Criterion | Where |
 |---|---|
-| A real user and problem | A trader holding a leveraged SOL long on Phoenix who can't watch the screen tonight; [The problem](#the-problem) |
-| A working end-to-end demo | The judges' page above; [Evidence](#evidence-devnet) for every devnet run, including from the Android app |
+| A real user and problem | [The problem](#the-problem) and the user in [At a glance](#at-a-glance) |
+| A working end-to-end demo | The judges' page; [Evidence](#evidence-devnet) for every devnet run, including from the Android app |
 | A reason it belongs on Solana | [Why Solana](#why-solana) and [Why pm-AMM](#why-pm-amm) |
 | Quality of execution | The attempts above, `npm test` in `backend/`, and [What we measured](#what-we-measured) |
-
-## The problem
-
-A 10x long on SOL is liquidated by a 7.7% drop. On 3 December 2026, starting at 07:00 UTC, SOL fell from
-67.74 to 62.35 (−7.96%) by 12:10 UTC and was back at 66.24 by 15:00 UTC. Anyone holding that long without
-watching the screen was liquidated, and the recovery came too late.
-
-It is not a one-off. Over the last year of SOLUSDT hourly candles (Binance, 4 December 2025 to 4 December 2026),
-SOL fell 7.7% inside a back-to-back 8-hour block 7 times out of 1,095, and all 7 times it closed the block back
-above that level. Run `npx tsx scripts/pitch-stats.ts` in `backend/` to reproduce it.
-
-The tools traders have today don't cover that case:
-- **A stop-loss** closes the position, and can fill below the liquidation price in a fast move.
-- **An exchange's option-based protection** settles on the price at expiry (for
-  [Bybit's Perp Protect](https://www.bybit.com/en/help-center/article/Perp-Protect), the average index over the
-  30 minutes before it). If the price recovers before expiry, as it did on 3 December, it pays nothing, even
-  when the position was liquidated on the way down; Bybit's own Example 2 walks through that case.
-
-Traders describe it the same way: "Both of Solana and SUI dropped till my liquidation price and bounced back"
-([BitcoinTalk, April 2025](https://bitcointalk.org/index.php?topic=5537476.0)). Synthetix shipped
-["wick insurance"](https://blog.synthetix.io/wick-insurance/) for this in December 2025: on its own exchange, it
-delays a liquidation for a few minutes to see whether the price comes back. That keeps the position open; it pays
-nothing if the move lasts longer than the delay.
-
-Mecha pays on the **touch** during the window: a fixed amount, locked on chain when you buy.
 
 ## How it works
 
@@ -118,13 +125,14 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 
 ## What you have to trust, and what you don't
 
-- **The payout is locked on chain when you buy.** The cover is the YES side of a pm-AMM market, backed by the
-  market's collateral, not by a promise from the house. On 5 December the house pulled all its liquidity from a
-  market at 63.36, before the touch, and the trader's claim still paid 20.38 mUSDC (links under Evidence).
-- **The trigger is the part you trust today.** The keeper decides the touch from its price source. It publishes
-  each touch on chain the moment it sees it, in a memo transaction with the price, the level, the time and the
-  source, before the market can be resolved. That fixes when and on what the decision was made; it does not prove
-  the price. Production needs an oracle and an independent keeper.
+- **You don't trust the house with the payout.** The cover is the YES token of a pm-AMM market, backed by the
+  market's collateral. On 5 December the house withdrew all its liquidity from a market and the trader's claim
+  still paid 20.38 mUSDC (links under [Evidence](#evidence-devnet)).
+- **You do trust it with the result.** The keeper decides whether the price touched, and the house, as the
+  market's creator, resolves it: nothing on chain stops it from resolving NO after a touch. What limits that today
+  is visibility: each touch is published on chain the moment the keeper sees it, in a memo with the price, the
+  level, the time and the source, before the market can be resolved. A NO after a published touch would be on
+  the record. Production needs an oracle and a resolution the house can't choose (next section).
 
 ### Next: the rules in our own program
 
@@ -145,11 +153,15 @@ tested end to end.
 
 ## Why Solana
 
-A cover worth buying for one night costs cents, so the fees around it have to cost much less. On devnet the
-trader's buy and claim cost 5,000 lamports each, 0.00001 SOL for the whole cover, against a premium of 0.28
-mUSDC. Each step confirms in seconds, so a trader can buy cover right before closing the app. The wallet signs
-on the phone through Mobile Wallet Adapter, positions are read from Phoenix, and every cover settles as a pm-AMM
-outcome token.
+The trader's position, wallet and cover live on the same chain and the same phone: the position is read from
+Phoenix, the wallet is Solflare through Mobile Wallet Adapter (Solflare Perps trades on Phoenix), and the cover is
+a pm-AMM outcome token.
+
+A cover for one night costs cents, so the fees around it have to cost less. With Solflare on the S23, the buy and
+the claim cost 145,000 lamports each, Solflare's priority fee included: 0.00029 SOL for the whole cover, under
+2 US cents, against a premium of 0.27 mUSDC. The buy also set aside about 0.0015 SOL of rent for the token
+accounts, returned when the claim closed them. Without a priority fee (the test keypair), each transaction cost
+5,000 lamports. Each one confirmed in seconds.
 
 ## Why pm-AMM
 
@@ -178,21 +190,16 @@ reserves lag the liquidity until the next accrual, so the API models them; and p
   payout (10, 20 or 50 mUSDC) and, for a live cover, the window. How the price is set opens in place, step by
   step: how often it happened, this week's volatility, the estimated chance, the price with Mecha's margin, and
   what you pay on the pool.
-- **A chart drawn on the GPU** with Skia that tells the story by itself: the replay draws the fall, flashes as
-  it crosses the liquidation line, marks "Mecha pays 20 mUSDC here" at the touch and "Back to 66.24, the long
-  was liquidated anyway" where the price recovered. Pinch to zoom keeps the candle under your fingers in place;
-  drag to pan while zoomed; double tap to zoom 2x and back; hold for a crosshair with the candle's time and price.
+- **The 3 December chart**, drawn with Skia: the replay draws the fall, marks where Mecha pays at the touch and
+  where the price came back. Pinch to zoom, drag to pan, hold to read a candle.
 - **My covers.** Each cover says in one sentence what happened and what comes next ("If SOL touches 62.52
   before 23:33, you get 20 mUSDC"), with its state, a sparkline with the level and the touch, a time bar, where
   the touch price came from, the Claim button, and links to the buy, the touch memo and the settlement.
-- **Glass, light or dark.** The header blurs what scrolls under it (expo-blur), the cards are painted with
-  Skia, and a sun and moon toggle switches to a night palette (it follows the system until you pick). Colors
-  meet 4.5:1 where the text actually sits, including the chart's notes over the red wash.
-- A three-screen welcome explains the idea before the first cover.
+- Light and dark themes, and a three-screen welcome before the first cover.
 
 ## Pricing
 
-The price comes from data, not a model's assumptions (`backend/src/pricing.ts`):
+The price is estimated from a year of SOL prices (`backend/src/pricing.ts`):
 1. **Frequency:** how often SOL's low fell at least the distance to liquidation within the window. Every hourly
    start of the last 365 days counts. For −7.7% in 8 h, it was 62 of 8,753 windows (0.71%) over the year to
    4 December 2026.
@@ -207,10 +214,12 @@ cover (1.37%), shown as 0.28. The demo's price does not move with today's market
 now.
 
 What the trader pays is the **executable** premium on the pool's curve, which the app shows. With pool
-liquidity of 10× the payout, it was about 1.4× the quoted probability in our tests.
+liquidity of 10× the payout, it was about 1.4× the quoted probability in our tests. The buy is quoted on the pool
+as it will be a minute later, to leave time to approve, so a buy that lands sooner gets a little more YES: the
+claims paid 20.22 to 20.38 mUSDC for a 20 mUSDC cover.
 
-A log-normal model with SOL's at-the-money implied volatility puts an 8-hour −7.7% touch near zero, so it
-can't price this. The risk is in the jumps.
+A log-normal model with SOL's at-the-money implied volatility puts an 8-hour −7.7% touch near zero, while it
+happened in 0.71% of the year's 8-hour windows: the moves that liquidate are jumps.
 
 ## What we measured
 
@@ -221,11 +230,12 @@ can't price this. The risk is in the jumps.
 | Reserves lag the liquidity | pm-AMM's liquidity shrinks with √(time to expiry), but the stored reserves are those of the last accrual; the next swap rescales them first. Quoting from the stored reserves overstated what a premium buys, and buys failed with `SlippageExceeded` by about 0.1%. The API now rescales them and quotes the pool as it will be a minute later, to leave time to approve: model 20.30 YES, chain 20.29 (`scripts/probe-slippage.ts`) |
 | A quick approval failed | The wallet sends the transaction, and RPC `sendTransaction` simulates it at "finalized" unless told otherwise. A buy built on a "confirmed" blockhash and approved within ~15 seconds failed in fakewallet with "Blockhash not found". The API now uses a finalized blockhash, which still leaves about 45 seconds to approve; the buy above was approved within two seconds |
 | A replay tick can step over the wick | In a replay a minute lasts under a second, so sampling the price at each check recorded the touch at 62.50 instead of 62.35. The keeper now takes the lowest candle played since its previous check |
+| In a replay the house can stop selling late | A keeper step that sends a transaction takes about 3 seconds, while the replay plays several recorded minutes. On 6 December the house stopped selling at 62.80, 0.44% above the level, rather than near the 1.5% buffer. In a live cover the price moves in real time, and a one-second check is much finer |
 | The house's result | In a test where the price touched, the house lost the payout minus the premium, plus about 0.2 mUSDC in fees |
 
 ## Evidence (devnet)
 
-**It touches, and it pays.** The full cycle on the 3 December replay, at the demo's price, with the touch
+**Touch and payout** (test keypair). The full cycle on the 3 December replay, at the demo's price, with the touch
 published on chain (5 December 2026, test keypair through the API):
 - [Buy](https://explorer.solana.com/tx/ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7?cluster=devnet)
   of 20 mUSDC of cover for 0.28 mUSDC.
@@ -246,7 +256,7 @@ and [claim](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwL
 of 20.30 mUSDC. The same cycle ran from the app on an Android emulator with Solana Mobile's fakewallet on 3 and
 4 December, and from the judges' page on Render; every run is in `docs/EVIDENCE.md`.
 
-**It doesn't touch, and the house keeps the premium.** A live cover for one hour, its level 15% under the SOL
+**No touch** (live cover). A live cover for one hour, its level 15% under the SOL
 mark from Phoenix (4 December 2026):
 - [Buy](https://explorer.solana.com/tx/2s4aSmEossLHMowzLCwLugqNDKLsp8aydpqaxxrfgeaEycaSuQVNohMAQq4AjnyjYDPsS5webNE9y4eLdUBrZqKY?cluster=devnet)
   of 20 mUSDC of cover under 54.97 for 0.07 mUSDC. The lowest mark in the hour was 64.07.

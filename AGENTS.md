@@ -17,7 +17,7 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 |---|---|
 | Unit tests pass | `cd backend && npm ci && npm test` (15 tests, no network) |
 | A full cover works from a phone signed with Solflare | `docs/evidence.json`, run `s23-solflare-2026-12-06` |
-| The payout is locked on chain at purchase | Same file, run `touch-memo-2026-12-05`: the house withdraws its liquidity before the touch and the claim still pays |
+| The payout is held by the market, not by the house | Same file, run `touch-memo-2026-12-05`: the house withdraws all its liquidity and the claim still pays |
 | Each touch is published before resolution | The `touch` step of any run in `docs/evidence.json` (a Memo program transaction) |
 | Cheating is answered by the program on chain | `backend/results/attacks-2026-12-05.json`; rerun with `npx tsx scripts/try-to-cheat.ts` in `backend/` (devnet keypairs in `MECHA_HOUSE_KEYPAIR` and `MECHA_TRADER_KEYPAIR`) |
 | A judge can run a cover without a wallet | https://mecha-api-hlg0.onrender.com/try, or `POST /sandbox` then `GET /sandbox/latest` on the same host (a run takes about six minutes) |
@@ -57,10 +57,15 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 ## Trust model, in one paragraph
 
 The payout is held by pm-AMM: YES tokens are backed by the market's collateral, a market can be resolved only by
-its creator and only after it ends, and nothing lets the house take a buyer's payout. What is trusted today is
-the trigger: the keeper decides whether the price touched, from Phoenix's mark (live) or the recorded candles
-(replay), and publishes each touch on chain before resolution. The README's "Next: the rules in our own program"
-describes how a Mecha program would make the result follow the published record.
+its creator and only after it ends, and nothing lets the house take a buyer's payout once the market pays YES.
+What is trusted today is the result: the keeper decides whether the price touched, from Phoenix's mark (live) or
+the recorded candles (replay), and the house, as the creator, resolves the market. Nothing on chain stops it from
+resolving NO after a touch; each touch is published on chain before resolution, so that would be on the record.
+The README's "Next: the rules in our own program" describes how a Mecha program would make the result follow the
+published record.
+
+Fees, measured: with Solflare (priority fee included) the buy and the claim cost 145,000 lamports each; without a
+priority fee, 5,000 each. The buy also sets aside about 0.0015 SOL of rent, returned at the claim.
 
 ## Working in this repo
 

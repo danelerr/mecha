@@ -74,7 +74,8 @@
 
   <button class="plate" id="run">Replay the wick and buy a cover</button>
   <p class="note" id="runNote">A 10x long opened at 67.74 is liquidated at 62.52. The cover pays 20&nbsp;mUSDC for
-    about 0.28. pm-AMM markets last over five minutes, so the full cycle takes about six.</p>
+    about 0.28. Each cover is its own market on pm-AMM, a third-party market maker on Solana whose markets last
+    over five minutes, so the full cycle takes about six.</p>
   <p id="error" role="status"></p>
 
   <ol class="steps" id="steps" aria-live="polite"></ol>
@@ -87,11 +88,12 @@
 
   <h2>What you have to trust</h2>
   <dl>
-    <div><dt>Not the payout</dt><dd>The cover is the YES side of its own pm-AMM market, backed by the market's
-      collateral. In step 2 the house pulls all its liquidity before the touch, and step 5 still pays.</dd></div>
-    <div><dt>The trigger, for now</dt><dd>Our keeper decides the touch from its price source and publishes it on
-      chain the moment it sees it (step 3), before the market can be resolved. Production needs an oracle and an
-      independent keeper.</dd></div>
+    <div><dt>Not with the payout</dt><dd>The cover is the YES token of its own pm-AMM market, backed by the market's
+      collateral. In step 2 the house withdraws all its liquidity, and step 5 still pays.</dd></div>
+    <div><dt>With the result, for now</dt><dd>Our keeper decides whether the price touched, and the house, as the
+      market's creator, resolves it; nothing on chain stops a NO after a touch. Each touch is published on chain the
+      moment the keeper sees it (step 3), so a NO after it would be on the record. Production needs an oracle and a
+      resolution the house can't choose.</dd></div>
   </dl>
 
   <h2>The rest</h2>
