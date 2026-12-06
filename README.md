@@ -18,7 +18,7 @@ test tokens.** Phoenix is only read, never traded.
 
 ## For judges: check it in a few minutes, no wallet needed
 
-**Watch one pay.** The judges' page, [JUDGES_URL/try](JUDGES_URL/try), has one button: a test wallet on our server
+**Watch one pay.** The judges' page, [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try), has one button: a test wallet on our server
 buys a cover on the replayed 3 December wick, and the page links each step as it lands on devnet (bought, house
 stops selling, touch published on chain, resolved, claimed). It takes about six minutes, because pm-AMM markets
 last over five. A finished run is under [Evidence](#evidence-devnet).
