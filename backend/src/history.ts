@@ -1,5 +1,7 @@
 // Historical touch frequency: how often a price fell by at least `drop` from the open of a window
 // within the next `hours` hours, over every hourly start in the sample (windows overlap).
+import { existsSync, readFileSync } from "node:fs";
+
 export interface Candle {
   openTime: number;
   open: number;
@@ -8,15 +10,18 @@ export interface Candle {
   close: number;
 }
 
-const BINANCE = "https://api.binance.com/api/v3/klines";
+// Binance's market-data-only host first: api.binance.com refuses requests from some countries (HTTP 451 from US
+// hosts such as Render), and both serve the same candles.
+const BINANCE_HOSTS = ["https://data-api.binance.vision", "https://api.binance.com"];
+// A year of SOLUSDT hourly candles saved on 5 December 2026 (scripts/save-candles.ts), used when no host answers.
+export const SOL_SNAPSHOT = "data/solusdt-1h.json";
 
-export async function fetchHourlyCandles(symbol: string, days: number): Promise<Candle[]> {
+async function fetchFrom(host: string, symbol: string, days: number): Promise<Candle[]> {
   const out: Candle[] = [];
   let start = Date.now() - days * 24 * 3_600_000;
   while (start < Date.now()) {
-    const url = `${BINANCE}?symbol=${symbol}&interval=1h&limit=1000&startTime=${start}`;
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Binance ${res.status}: ${await res.text()}`);
+    const res = await fetch(`${host}/api/v3/klines?symbol=${symbol}&interval=1h&limit=1000&startTime=${start}`);
+    if (!res.ok) throw new Error(`Binance ${res.status} from ${host}`);
     const rows = (await res.json()) as unknown[][];
     if (rows.length === 0) break;
     for (const r of rows) {
@@ -25,6 +30,22 @@ export async function fetchHourlyCandles(symbol: string, days: number): Promise<
     start = Number(rows[rows.length - 1]![0]) + 3_600_000;
   }
   return out;
+}
+
+export async function fetchHourlyCandles(symbol: string, days: number): Promise<Candle[]> {
+  let failure: unknown;
+  for (const host of BINANCE_HOSTS) {
+    try {
+      return await fetchFrom(host, symbol, days);
+    } catch (e) {
+      failure = e;
+    }
+  }
+  if (symbol === "SOLUSDT" && existsSync(SOL_SNAPSHOT)) {
+    const rows = JSON.parse(readFileSync(SOL_SNAPSHOT, "utf8")) as number[][];
+    return rows.map(([openTime, open, high, low, close]) => ({ openTime: openTime!, open: open!, high: high!, low: low!, close: close! }));
+  }
+  throw failure;
 }
 
 export function touchFrequency(candles: Candle[], drop: number, hours: number): { hits: number; windows: number } {
