@@ -1,5 +1,7 @@
 # Mecha
 
+[![Tests](https://github.com/danelerr/mecha/actions/workflows/test.yml/badge.svg)](https://github.com/danelerr/mecha/actions/workflows/test.yml)
+
 Cover for a perp position's liquidation price, bought by the hour from an Android phone. If the price touches
 your liquidation level while the cover is open, it pays the amount you chose, even if the price recovers before
 the cover ends. *Mecha* is Spanish for a candle's wick.
@@ -54,7 +56,8 @@ be caused on demand; a live cover watches Phoenix's SOL mark instead.
 | Who it is for | A trader holding a leveraged SOL long on Phoenix (for example from Solflare Perps) who can't watch the screen tonight |
 | Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet, about six minutes |
 | Proof | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), and the same runs as data in [`docs/evidence.json`](docs/evidence.json) |
-| Tests | `cd backend && npm test`: 15 tests (pricing, the keeper's decisions, the replay, the Phoenix reader) |
+| Tests | `cd backend && npm test`: 15 tests (pricing, the keeper's decisions, the replay, the Phoenix reader), run by [GitHub Actions](https://github.com/danelerr/mecha/actions/workflows/test.yml) on every push |
+| Audit | [Audit the house](#audit-the-house): every market the house created, checked against its touch memos, from chain data |
 | Built | During the hackathon, from 2 December 2026 (first commit `53e5e5e`); see [What was built when](#what-was-built-when) |
 | For AI reviewers | [`AGENTS.md`](AGENTS.md): what is where, how to verify each claim, and the addresses involved |
 
@@ -134,6 +137,20 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
   level, the time and the source, before the market can be resolved. A NO after a published touch would be on
   the record. Production needs an oracle and a resolution the house can't choose (next section).
 
+### Audit the house
+
+`npx tsx scripts/audit-house.ts` in `backend/` (no keypair needed) reads from devnet every market the house
+created, every touch memo it published and every resolution, and flags any market resolved NO after a published
+touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 6 December:
+
+| Markets created | Touches published | Resolved YES | Resolved NO | NO after a published touch |
+|---|---|---|---|---|
+| 33 | 6 | 27 | 6 | 0 |
+
+The 21 YES resolutions without a memo are from before the memo existed (5 December); the house's markets include
+the throwaway spike of 24 November. Two test markets left open by an interrupted script were resolved NO on
+6 December, with no touch published for either.
+
 ### Next: the rules in our own program
 
 Today the money's rules live in pm-AMM's program, and the touch is decided by our keeper. The next version moves
@@ -153,9 +170,11 @@ tested end to end.
 
 ## Why Solana
 
-The trader's position, wallet and cover live on the same chain and the same phone: the position is read from
-Phoenix, the wallet is Solflare through Mobile Wallet Adapter (Solflare Perps trades on Phoenix), and the cover is
-a pm-AMM outcome token.
+Each piece Mecha joins is already a Solana program or app the trader uses: the position is on Phoenix, a perps
+exchange on Solana; the wallet is Solflare, which trades on Phoenix in its own Perps tab and signs for Mecha
+through Mobile Wallet Adapter on the same phone; and the cover is a pm-AMM outcome token. The next step, a cover
+button next to the position in the wallet, needs all three on one chain. Every claim about a cover can also be
+checked by anyone from public data, as the audit above does.
 
 A cover for one night costs cents, so the fees around it have to cost less. With Solflare on the S23, the buy and
 the claim cost 145,000 lamports each, Solflare's priority fee included: 0.00029 SOL for the whole cover, under

@@ -96,6 +96,16 @@
       resolution the house can't choose.</dd></div>
   </dl>
 
+  <h2>Audit the house</h2>
+  <p>Read from devnet now, without our database: every market the house created, every touch it published, and
+    how each was resolved. Run it yourself with <code>npx tsx scripts/audit-house.ts</code>.</p>
+  <div class="readout" id="audit">
+    <div><small>Markets created</small><b id="aMarkets">…</b></div>
+    <div><small>Touches published</small><b id="aTouches">…</b></div>
+    <div><small>Resolved NO after a touch</small><b id="aCheats">…</b></div>
+  </div>
+  <p class="note" id="auditNote">Checking the chain…</p>
+
   <h2>The rest</h2>
   <dl>
     <div><dt>The Android app</dt><dd>The same cover from your own wallet (Solflare through Mobile Wallet
@@ -236,6 +246,15 @@ function renderAttacks(a) {
 (async () => {
   try { candles = (await getJson("/chart?mode=replay")).candles; } catch (e) { $("error").textContent = "Could not load the chart: " + e.message; }
   renderAttacks(await getJson("/attacks").catch(() => null));
+  getJson("/audit")
+    .then((a) => {
+      $("aMarkets").textContent = a.markets;
+      $("aTouches").textContent = a.touchesPublished;
+      $("aCheats").textContent = a.noAfterTouch;
+      $("aCheats").className = a.noAfterTouch ? "liq" : "up";
+      $("auditNote").textContent = `${a.resolvedYes} resolved YES, ${a.resolvedNo} resolved NO. Covers resolved before the touch memo existed (5 December) have no memo. Checked at ${a.checkedAt.slice(11, 16)} UTC.`;
+    })
+    .catch((e) => { $("auditNote").textContent = "Could not read the audit: " + e.message; });
   refresh();
   setInterval(() => { if (run && run.playing) drawChart(progress(run)); }, 500);
 })();

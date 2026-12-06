@@ -19,6 +19,7 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 | A full cover works from a phone signed with Solflare | `docs/evidence.json`, run `s23-solflare-2026-12-06` |
 | The payout is held by the market, not by the house | Same file, run `touch-memo-2026-12-05`: the house withdraws all its liquidity and the claim still pays |
 | Each touch is published before resolution | The `touch` step of any run in `docs/evidence.json` (a Memo program transaction) |
+| The house never resolved NO after a published touch | `npx tsx scripts/audit-house.ts` in `backend/` (no keypair; reads devnet only), or `GET /audit` on the judges' host |
 | Cheating is answered by the program on chain | `backend/results/attacks-2026-12-05.json`; rerun with `npx tsx scripts/try-to-cheat.ts` in `backend/` (devnet keypairs in `MECHA_HOUSE_KEYPAIR` and `MECHA_TRADER_KEYPAIR`) |
 | A judge can run a cover without a wallet | https://mecha-api-hlg0.onrender.com/try, or `POST /sandbox` then `GET /sandbox/latest` on the same host (a run takes about six minutes) |
 | The price comes from data | `backend/src/pricing.ts` and `backend/test/pricing.test.ts`; `GET /quote?distance=0.077&hours=8&payout=20&mode=replay` returns each step |
@@ -38,6 +39,7 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 | `backend/src/amm.ts`, `market.ts` | pm-AMM curve math, executable quotes, the house's freeze |
 | `backend/src/tx.ts` | Unsigned buy and claim transactions for the trader's wallet |
 | `backend/src/phoenix.ts` | Read-only Phoenix positions from its public API |
+| `backend/src/audit.ts` | The audit of the house from chain data (markets, touch memos, resolutions) |
 | `backend/src/replay.ts`, `backend/data/` | The recorded 3 December path and a saved year of SOL candles |
 | `backend/scripts/` | End-to-end runs, the attack script and the measurements behind the README |
 | `backend/web/try.html` | The judges' page |

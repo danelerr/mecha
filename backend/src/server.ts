@@ -14,6 +14,7 @@ import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
 import { replayPlayMs, startKeeper } from "./keeper.js";
 import { loadReplay, type ReplayPath } from "./replay.js";
+import { auditHouse, type HouseAudit } from "./audit.js";
 
 const PORT = Number(process.env.PORT ?? process.env.MECHA_PORT ?? 8787); // PORT: set by hosts such as Render
 const POOL_MULTIPLE = 10;
@@ -193,6 +194,7 @@ const sandboxCovers = () => store.all().filter((c) => c.sandbox).sort((a, b) => 
 // A run is still playing until its payout is claimed (or it resolved without one), for at most 15 minutes.
 const playing = (c: CoverRecord) => !c.claimTx && c.resolved?.side !== "no" && Date.now() - c.createdAt < 15 * 60_000;
 
+let audit: { at: number; result: HouseAudit } | null = null;
 let starting: Promise<string> | null = null;
 async function startSandboxRun(trader: typeof house): Promise<string> {
   if ((await connection.getBalance(house.publicKey)) < HOUSE_MIN_SOL * LAMPORTS_PER_SOL) {
@@ -343,6 +345,12 @@ const routes: Record<string, Handler> = {
   },
 
   "GET /attacks": async () => latestAttacks(),
+
+  // The audit of the house from chain data (src/audit.ts), at most every five minutes.
+  "GET /audit": async () => {
+    if (!audit || Date.now() - audit.at > 5 * 60_000) audit = { at: Date.now(), result: await auditHouse(client, connection, house.publicKey) };
+    return audit.result;
+  },
 
   // Devnet only: test mUSDC from the pm-AMM faucet and a little devnet SOL for fees.
   "POST /faucet": async (_url, req) => {
