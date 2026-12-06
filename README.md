@@ -35,6 +35,18 @@ What traders have today does not pay in that case:
 A trader on BitcoinTalk, April 2025: "Both of Solana and SUI dropped till my liquidation price and bounced back"
 ([thread](https://bitcointalk.org/index.php?topic=5537476.0)).
 
+People already pay for the pieces of this:
+- **The payout exists, as a bet.** Polymarket's "Will Bitcoin dip to $90,000 by December 31, 2025?" resolved YES if
+  any Binance one-minute candle had a low at or under the level: Mecha's rule, on the same data. The 2025 group of
+  these markets, up and down, traded USD 188.75M
+  ([event data](https://gamma-api.polymarket.com/events?slug=what-price-will-bitcoin-hit-in-2025)). It is not tied
+  to anyone's position.
+- **Protection from liquidation sells.** DeFi Saver, which rebalances Aave loans before they are liquidated for a
+  0.25% fee, shows USD 372M+ currently under automation ([defisaver.com](https://defisaver.com/features/automation),
+  read on 6 December 2026). That is lending, not perps.
+
+Mecha puts the touch payout on the trader's own perp position, by the hour.
+
 Mecha pays on the **touch** during the window. The demo replays the 3 December wick, because a liquidation can't
 be caused on demand; a live cover watches Phoenix's SOL mark instead.
 
