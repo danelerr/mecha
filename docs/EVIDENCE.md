@@ -2,6 +2,8 @@
 
 Every run below used test tokens (mUSDC) on Solana devnet. The house is
 `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq`. Each cover is its own pm-AMM market; the trader holds YES.
+The same runs, as data with what each transaction proves: [`evidence.json`](evidence.json). Every signature in it was
+checked against devnet on 6 December 2026 (32 of 32 found, with the expected success or failure).
 
 ## 6 December 2026, from the app on a Samsung S23, signed with Solflare
 

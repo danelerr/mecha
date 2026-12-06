@@ -1,0 +1,102 @@
+{
+  "about": "Every Mecha run on Solana devnet, with what each transaction proves. Prose version: docs/EVIDENCE.md. Explorer: https://explorer.solana.com/tx/<signature>?cluster=devnet",
+  "cluster": "devnet",
+  "programs": {
+    "pmAmm": "GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y",
+    "memo": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+  },
+  "collateralMint": "3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ",
+  "house": "GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq",
+  "runs": [
+    {
+      "id": "s23-solflare-2026-12-06",
+      "proves": "A full cover from the Android app on a physical phone (Samsung S23), signed with Solflare through Mobile Wallet Adapter.",
+      "mode": "replay of 3 December 2026",
+      "market": "5fPoeUWnnHQsAcjqBv3ymdxky6QYifw5RxAu9NooQsbT",
+      "trader": "FLaVrJD8pxcdgdbuEPVz3outsGfE51AqpLe6zMmroAK",
+      "level": 62.524,
+      "steps": [
+        { "step": "buy", "signature": "2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ", "detail": "20 mUSDC of cover for 0.2729 mUSDC, approved in Solflare" },
+        { "step": "house stops selling", "signature": "5taWtHYbd9sRnGwjHwYjEstihr4AvDsUnma6dQvfqCEtJe7VwSmJxbCxWe1Buu8Fc7w58LdM3Tm5oLs98SgakLii", "detail": "the house withdraws all its liquidity near the level" },
+        { "step": "touch", "signature": "2oTMC71kuRSruQ6seYq2vof1GipnPPYrqD32RPqp7eeP41jbiXq7vXDq5ZvZ2UonXnUcvPEHvjo3LwG9PKPDWUS9", "detail": "memo: touch at 62.35, the 12:10 UTC candle of the replay" },
+        { "step": "resolve", "signature": "3qZ7f7GwC431RHApptqC65YNsie2eJ8TmnHHYB2S3cgUysKvCw1j3hhsfUncsnCvifRvP8qC3ZNwZjCsH7fk8P9K", "detail": "YES, after the market ended" },
+        { "step": "claim", "signature": "24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd", "detail": "20.30 mUSDC received, approved in Solflare" }
+      ]
+    },
+    {
+      "id": "render-judges-page-2026-12-05",
+      "proves": "A full cover started from the judges' page on Render, bought by the server's test wallet and claimed by the keeper, with no user wallet.",
+      "mode": "replay of 3 December 2026",
+      "market": "BJVjz9WrFJ7WZ4XfsQfp6rZ9mgu7M7GePUmKkCSmHrp5",
+      "trader": "G4VchavCBHYVRnBSpxxvXB9LwtLnzwyY7Ef15piyKaFY",
+      "level": 62.524,
+      "steps": [
+        { "step": "buy", "signature": "4haDFQJiNXEpebYkQKVPttvUQRZptJYgfW23rmkuoZDz6jmvtZ3C4Lup5U3hJgTfLkvMDCvLoRFWBJ3xqpVFXK43" },
+        { "step": "house stops selling", "signature": "4x4Us8YcEqndCkYJLoJBJjoRn8nZxPXD4eU7XY3cY5F1JM2BFAvpMy6Uygf69oEURyitmFDM4hgXBbNhPNGoc6iH", "detail": "at 63.36" },
+        { "step": "touch", "signature": "4eG17HQiT84LReZTy4FHxNM39vh1zpM6bLBsPvbrMnzt1G8BGeWVynqmdD69X4hWxBzPFGgantHfvpEayDWmqhY1", "detail": "memo: touch at 62.35" },
+        { "step": "resolve", "signature": "5Aw1LWcXFVDMCUWTgdY6BS6AmRYJbg1r5jAzszt69isdEQYidRVtrxPxHFh62JrfWnSTZMwEEWgfcG3wiWc1t134", "detail": "YES" },
+        { "step": "claim", "signature": "Apey25qq7bo7K9ETv1LWcZrbcCe4UCAFu8ihicoUvDTKVZ8hYsEwQMavteRziPxo3SduVSmqhdxvDYoohERqM1J", "detail": "signed by the keeper for the test wallet" }
+      ]
+    },
+    {
+      "id": "touch-memo-2026-12-05",
+      "proves": "The touch is published on chain 5 s after the keeper sees it, and the payout survives the house withdrawing its liquidity before the touch.",
+      "mode": "replay of 3 December 2026",
+      "market": "D2SZa5LKUfhupAa3SiYMPgQi3WACFFEULxogcExth3r7",
+      "trader": "2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW",
+      "level": 62.524,
+      "steps": [
+        { "step": "buy", "signature": "ibndL72eDYzz1UpJu4eTFZBYzkY4zLDV9vHktmWT6iqbMPW3bKr6T5KB29mGgQwnUSLXbFWBjW44W73JkKY1Ai7", "detail": "20 mUSDC of cover for 0.2766 mUSDC" },
+        { "step": "house stops selling", "signature": "2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ", "detail": "at 63.36, before the touch" },
+        { "step": "touch", "signature": "4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54", "detail": "memo: mecha touch market=D2SZ… price=62.35 level=62.524 at=2026-12-05T17:50:17.016Z source=replay: Binance SOLUSDT 1m candles, 2026-12-03T12:10:00.000Z" },
+        { "step": "resolve", "signature": "4gUsvHpDJgHY6PQ6ecXeuRZujhf7mn1pSsfjJfAwYH1kCSPEWbt7k5vrTvgLiD5mTbDx72mNy6Hcqz1266hTnGiw", "detail": "YES" },
+        { "step": "claim", "signature": "3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x", "detail": "20.38 mUSDC received" },
+        { "step": "house redeems", "signature": "5Zugx8PKzjQqLBGQg9Vt3Ea4AiNh3HVTJr6zXB7vFigFQoBV6qXW5hBjdT7sx95GcDc6DUK3SD27yPfU51YfrMyT" }
+      ]
+    },
+    {
+      "id": "attacks-2026-12-05",
+      "proves": "Four attempts to cheat, sent with preflight off, answered by the pm-AMM program on chain. Full output: backend/results/attacks-2026-12-05.json",
+      "market": "2J52U61B2EshmdDGuQmNrWPBiE5C5xes4XAdLUTQfo1D",
+      "trader": "2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW",
+      "steps": [
+        { "step": "allowed: trader buys cover", "signature": "2KrhgHoyV8DsxH9B5iG3ttYuvSx6WvnbbsQNfPfuxceExiVKuaxN4vfpeVvgd5PCU58pHafiQmLor1ZnBjmvkAyC" },
+        { "step": "attack: the house resolves before the end", "signature": "5y5C6bg7AfPxEz8xZraxne1MdieXg6oDoR8JQM3KuHtA8k3wgArS7vs9btukkN5n1wXXDMFwqnUsiqTrxxaG7HcX", "detail": "rejected: MarketNotExpired (6003)" },
+        { "step": "attack: a wallet that is not the creator resolves", "signature": "2T35VsMGbzYxYpyGRg2i8Goo73f5cGtcFwm1WE9dsCEtXBPEDjS3DUKL4ofCejnKNqMYgrxxVdnBbLxjkQKnsp6j", "detail": "rejected: Unauthorized (6008)" },
+        { "step": "allowed: the house withdraws all its liquidity", "signature": "4zGJRd4dQ85M4y4mogU4qTtErKjgQeyoPEjyDnWQsH8evxsv5c2NYcWPUps3UnQ2ns6KsphPk9WtfxWRg94s7nKq" },
+        { "step": "attack: the trader buys after the house stopped selling", "signature": "4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6", "detail": "rejected: InsufficientLiquidity (6004)" },
+        { "step": "allowed: the house resolves NO after the end", "signature": "2uXTJFGCvXRiByKeTsJHadt9avtSCjjeWgR1Trk7uJPYgp2Qs1bFpnzwDmeBFUDUvqhVvLMeGipaZc7VD3BrYoq1" },
+        { "step": "attack: the trader claims on the losing cover", "signature": "YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR", "detail": "not refused, but settled at 0 mUSDC: log 'Settled: 0 USDC paid, 6477560 losing burned'" }
+      ]
+    },
+    {
+      "id": "live-no-touch-2026-12-04",
+      "proves": "A live cover on Phoenix's SOL mark that does not touch: the trader's YES expires worthless and the house keeps the premium.",
+      "mode": "live, 1 hour",
+      "market": "F5vsoM5UvZ2VCsLY3CLDEWofz5ok3Vr9V789QvPbcudM",
+      "trader": "2XJqCPUnWBQhrSgkjm5X5gh6v958ewBWwaKWBqGVpZQW",
+      "level": 54.97,
+      "steps": [
+        { "step": "buy", "signature": "2s4aSmEossLHMowzLCwLugqNDKLsp8aydpqaxxrfgeaEycaSuQVNohMAQq4AjnyjYDPsS5webNE9y4eLdUBrZqKY", "detail": "20 mUSDC of cover 15% under the mark, for 0.0741 mUSDC; the lowest mark in the hour was 64.07" },
+        { "step": "house withdraws before the close", "signature": "LacFBgJ4v16BYfx9MnnpWG4jjXn2BfTLkLXW6DJJVAxgZLdu9fRTfAdSp5mFNNpuvqDpsfFmTj7mzDYFPKpU1YV" },
+        { "step": "resolve", "signature": "34jgB5BWFTtc4kRqB4fVe2mypRKbiBzescSGSptTSFGVPRLcBQni8Mh3QuKArnnQY4smk7xna4ks1EMqLXwkQASK", "detail": "NO" },
+        { "step": "house redeems", "signature": "2x6zpZozZWitvZFkstdraYKafVHCgcM7eQB7SA3efLKZonSdUda7ki8HdfUveFByojrtFYCmU4W4svbRhbyhfotD" }
+      ]
+    },
+    {
+      "id": "app-emulator-2026-12-04",
+      "proves": "A full cover from the app on an Android emulator with Solana Mobile's fakewallet, before the touch memo existed (the touch was recorded by the API only).",
+      "mode": "replay of 3 December 2026",
+      "market": "ANsgcXxhxNM2YD7BZuJrUPVJTqmG2ucRNVQAPtXFg1y8",
+      "trader": "F68fVQXdZa1tiL5ceLDBoP2b7ysvhYmYVS4spDTPbRLt",
+      "level": 62.52,
+      "steps": [
+        { "step": "buy", "signature": "5heEuaMRLhukXiz6ffuxKx2ZUxksFknyhSpDJFSdps5Kk3HUkcxetiyQXwrGBakU7VScUhkpNx1jkgv4k58Mw6tv", "detail": "for 0.6648 mUSDC, before the replay was priced on the year before 3 December" },
+        { "step": "house stops selling", "signature": "62pTAh1NCgE4EXNo1a4TvAoyMC1R4gAfGiAMzc7PX5JKXgtEF9cWmVZRwrguAnpLpge2t3FgwET2rG85jfKgcU7w", "detail": "at 63.36" },
+        { "step": "resolve", "signature": "nKygbSNdhnba8wTiXU6i66nd2GKJqmDeojnUGHQPKn9Nzr22H4XDaF6iw5Kda1j59WxDQiP945uvLLRuxJNGchB", "detail": "YES" },
+        { "step": "claim", "signature": "eCK3QcqE9jD45jcuaTWrjZ8L5fThpekmeNtqyMXSeUVUU9TGzeKnCkgKkuhonspMQp7sofA7Hu8RAevjXUdFPKH", "detail": "20.22 mUSDC received" },
+        { "step": "house redeems", "signature": "5orRF5nrzaUGKFdVehzpZ7JHmFhw4KX9mkYFwCykLU61hv7S6PL49WpXwE6Di6wtfeRBF1yJ4VU442gfgq8bWnEy" }
+      ]
+    }
+  ]
+}

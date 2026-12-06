@@ -1,27 +1,40 @@
 # Mecha
 
-A cover for a perp position's liquidation price, bought by the hour from an Android phone. If the price
-touches your liquidation level while the cover is open, it pays, even if the price recovers before the cover
-ends.
+Cover for a perp position's liquidation price, bought by the hour from an Android phone. If the price touches
+your liquidation level while the cover is open, it pays a fixed amount, even if the price recovers before the
+cover ends. *Mecha* is Spanish for a candle's wick, the move it covers.
 
-One position, one question, one tap: how much do you want if the price touches your liquidation level? *Mecha* is
-Spanish for a candle's wick, the move this covers.
-
-Built for the Solana Perps and Prediction Markets hackathon (December 2026). **Everything runs on devnet with
-test tokens.** Phoenix is only read, never traded.
+Built for the Solana Perps and Prediction Markets hackathon (2–8 December 2026). **Devnet only, with test
+tokens.** Phoenix is only read, never traded.
 
 <p>
-  <img src="docs/screens/1-welcome.png" width="250" alt="Welcome screen: liquidated while you sleep">
-  <img src="docs/screens/2-cover.png" width="250" alt="Cover screen: the position and the 3 December chart">
-  <img src="docs/screens/4-covers.png" width="250" alt="My covers: a cover that touched the level and paid out">
+  <img src="docs/screens/cover-2026-12-06.png" width="250" alt="Cover screen on a Samsung S23: pay 0.28 mUSDC, get 20 if SOL touches the liquidation price of a 10x long">
+  <img src="docs/screens/3-chart.png" width="250" alt="The 3 December wick: the touch at 62.35 and the recovery to 66.24">
+  <img src="docs/screens/covers-2026-12-06.png" width="250" alt="My covers: an active cover with the replay clock, and one that paid out">
 </p>
 
-## For judges: check it in a few minutes, no wallet needed
+## At a glance
 
-**Watch one pay.** The judges' page, [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try), has one button: a test wallet on our server
-buys a cover on the replayed 3 December wick, and the page links each step as it lands on devnet (bought, house
-stops selling, touch published on chain, resolved, claimed). It takes about six minutes, because pm-AMM markets
-last over five. A finished run is under [Evidence](#evidence-devnet).
+| | |
+|---|---|
+| What it is | An hourly touch cover on the liquidation price of a SOL long. Each cover is its own pm-AMM market |
+| Who it is for | A trader holding a leveraged SOL long on Phoenix (for example from Solflare Perps) who can't watch the screen tonight |
+| Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet |
+| Proof | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), and the same runs as data in [`docs/evidence.json`](docs/evidence.json) |
+| Tests | `cd backend && npm test`: 15 tests (pricing, the keeper's decisions, the replay, the Phoenix reader) |
+| Built | During the hackathon, from 2 December 2026 (first commit `53e5e5e`); see [What was built when](#what-was-built-when) |
+| For AI reviewers | [`AGENTS.md`](AGENTS.md): what is where, how to verify each claim, and the addresses involved |
+
+## Claims and where they are proven
+
+| Claim | Proof on devnet |
+|---|---|
+| A full cover works from a physical Android phone, signed with Solflare through Mobile Wallet Adapter | Samsung S23, 6 December: [buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet), [claim of 20.30 mUSDC](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet) |
+| The payout is locked on chain at purchase, not promised by the house | The house [pulled all its liquidity](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet) before the touch, and the [claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet) still paid 20.38 mUSDC |
+| Each touch is published on chain before the market can be resolved | [Memo](https://explorer.solana.com/tx/4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54?cluster=devnet) with price, level, time and source, 5 s after the keeper saw it |
+| A judge can run a full cover without a wallet | The judges' page above; a [run on Render](docs/EVIDENCE.md#5-december-2026-the-judges-page-on-render-a-full-run-with-no-wallet) with every step linked |
+| Cheating is answered by the program, on chain | The four attempts in the next table |
+| The price comes from data | A year of hourly SOL candles, this week's volatility and a 1.5× margin; each step shown in the app ([Pricing](#pricing)) |
 
 **Try to cheat it.** Four attempts sent to devnet with the client-side check turned off, so the pm-AMM program
 answered each one on chain (`backend/scripts/try-to-cheat.ts`, 5 December 2026):
@@ -113,6 +126,23 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
   source, before the market can be resolved. That fixes when and on what the decision was made; it does not prove
   the price. Production needs an oracle and an independent keeper.
 
+### Next: the rules in our own program
+
+Today the money's rules live in pm-AMM's program, and the touch is decided by our keeper. The next version moves
+the result into a Mecha program:
+
+1. The program creates each pm-AMM market through its own address (a PDA), so only the program can resolve it.
+2. The keeper can only report a touch for an open cover, before its end, and a report can't be changed.
+3. After the end, anyone can call `resolve`: the program resolves the market YES if a touch was reported in the
+   window and NO otherwise. The house can no longer choose the result.
+4. With an oracle's signed prices verified on chain, the program checks the reported price itself, and the keeper
+   only pays the fee.
+
+Why it is not in this build: on 5 December Pyth's price service answered "unauthorized" to requests without an
+account, the free Pyth price on devnet updates about every 52 seconds and keeps no history (the demo replays
+3 December), and moving every market operation behind a program did not fit in the time left with the cycle
+tested end to end.
+
 ## Why Solana
 
 A cover worth buying for one night costs cents, so the fees around it have to cost much less. On devnet the
@@ -134,18 +164,13 @@ Each cover is a one-off market: one level, one window, from minutes to a day. Wh
   measured it, see [What we measured](#what-we-measured)), so by design the pool risks less as expiry nears, when
   one tick can decide the market.
 - **The rules on chain.** Resolution only after the end and only by the creator, and a payout backed by the
-  market's collateral: the attempts in [For judges](#for-judges-check-it-in-a-few-minutes-no-wallet-needed) show
+  market's collateral: the attempts in [Claims and where they are proven](#claims-and-where-they-are-proven) show
   both.
 
 What it costs us, also measured: pm-AMM won't seed under 1%, so the house buys NO down to the quote; the stored
 reserves lag the liquidity until the next accrual, so the API models them; and pulling liquidity is not a lock.
 
 ## The app
-
-<p>
-  <img src="docs/screens/3-chart.png" width="250" alt="Dark theme: the position and the chart's notes, where Mecha pays and where the price came back to">
-  <img src="docs/screens/5-pay.png" width="250" alt="Steps 2 and 3: the payout and what you pay">
-</p>
 
 - **One screen to cover.** The offer comes first: what you pay now, what you get if SOL touches your
   liquidation price, and one button. The position is the 3 December replay or your Phoenix position, read from
@@ -171,8 +196,8 @@ The price comes from data, not a model's assumptions (`backend/src/pricing.ts`):
 1. **Frequency:** how often SOL's low fell at least the distance to liquidation within the window. Every hourly
    start of the last 365 days counts. For −7.7% in 8 h, it was 62 of 8,753 windows (0.71%) over the year to
    4 December 2026.
-2. **Current volatility:** the distance is scaled by recent (7-day) volatility against the year's. After the
-   3 December wick that factor was 1.18, which raised the 8-hour probability to 1.5%.
+2. **Current volatility:** the distance is scaled by recent (7-day) volatility against the year's. On
+   4 December, after the wick, that factor was 1.18, which raised the 8-hour probability to 1.5%.
 3. **Floor and margin:** a 1.5× margin and a 0.25% floor are added on top.
 
 A replay is priced as of the moment its position opened: the 3 December replay uses the year before 07:00 UTC
@@ -254,8 +279,12 @@ Every run, including the first full cycle on 3 December and the scripted ones, i
 ```sh
 cd backend && npm install
 MECHA_HOUSE_KEYPAIR=/path/to/devnet-only-keypair.json npm run serve   # API + keeper on :8787
-npm test   # pricing, touch frequency, the replay's low and the keeper's decisions
+npm test   # 15 tests: pricing, touch frequency, the replay's low, the keeper's decisions, the Phoenix reader
 ```
+
+The judges' page is served by the same process at `/try`; set `MECHA_SANDBOX_KEYPAIR` to a second devnet keypair
+for the test wallet that buys its covers. Keypair variables take a file path or the keypair's JSON array.
+`render.yaml` deploys it as a free Render web service.
 
 The house funds each cover's market before the trader signs, so the API caps covers waiting for a signature (3
 per wallet and 10 in total over 10 minutes), caps the payout at 50 mUSDC, and refuses a cover the house can't
@@ -265,7 +294,9 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 - `e2e-replay.ts`: buys a replay cover with a test keypair (`MECHA_TRADER_KEYPAIR`), waits for the touch and
   the resolution, and claims.
 - `e2e-live-no-touch.ts`: buys a live cover 15% under the SOL mark for an hour and waits for the NO resolution.
+- `try-to-cheat.ts`: the four attempts to cheat, sent with preflight off; writes `results/attacks-<date>.json`.
 - `pitch-stats.ts`: the figures in "The problem".
+- `save-candles.ts`: saves the year of SOL candles the API falls back to when no Binance host answers.
 - `balances.ts [address …]`: devnet SOL and mUSDC.
 - `gate.ts`, `probe-slippage.ts`, `probe-min-price.ts`, `liquidity-table.ts`: the measurements in "What we
   measured" and `docs/GATE-2026-12-03.md`. `save-replay.ts` recorded `data/replay-sol-2026-12-03.json`;
