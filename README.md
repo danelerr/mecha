@@ -12,8 +12,8 @@ Markets hackathon, 2–8 December 2026.
 
 <p>
   <img src="docs/screens/cover-2026-12-06.png" width="250" alt="Cover screen on a Samsung S23: pay 0.28 mUSDC, get 20 if SOL touches the liquidation price of a 10x long">
-  <img src="docs/screens/3-chart.png" width="250" alt="The 3 December wick: the touch at 62.35 and the recovery to 66.24">
-  <img src="docs/screens/covers-2026-12-06.png" width="250" alt="My covers: an active cover with the replay clock, and one that paid out">
+  <img src="docs/screens/chart-2026-12-07.png" width="250" alt="The 3 December wick on the phone: touched 62.35 at 12:10, where a cover pays, and back to 66.24">
+  <img src="docs/screens/cover-details-2026-12-07.png" width="250" alt="A claimed cover: paid 0.28, payout 20, touched 62.35, with links to the purchase, the touch on chain, the settlement and the market">
 </p>
 
 ## The problem
