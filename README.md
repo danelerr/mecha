@@ -6,6 +6,7 @@ Cover for a perp position's liquidation price, bought by the hour from an Androi
 your liquidation level while the cover is open, it pays the amount you chose, even if the price recovers before
 the cover ends. *Mecha* is Spanish for a candle's wick.
 
+**Pitch video (2:44):** [youtu.be/BICz5XLEPIg](https://youtu.be/BICz5XLEPIg).
 **Try it without a wallet:** [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try).
 **Devnet only, with test tokens.** Phoenix is only read, never traded. Built for the Solana Perps and Prediction
 Markets hackathon, 2–8 December 2026.

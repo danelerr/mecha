@@ -3,7 +3,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import {
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
 import { devnetClient, explorerTx, loadKeypair, MUSDC, MUSDC_FAUCET, PUBLIC_DEVNET_RPC } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
 import { estimatePrice } from "./pricing.js";
@@ -198,11 +202,40 @@ async function openCover(r: CoverRequest) {
   };
 }
 
-// Tops up the sandbox wallet: test mUSDC from the pm-AMM faucet and a little devnet SOL from the house.
-async function fundSandbox(wallet: PublicKey) {
-  if ((await tokenBalance(wallet, MUSDC)) < 2) {
-    await fetch(MUSDC_FAUCET, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet: wallet.toBase58() }) });
+// Test mUSDC for a wallet. The pm-AMM faucet comes first; it has a daily cap shared by everyone who uses it, so when
+// it refuses, the house sends HOUSE_FAUCET_MUSDC of its own, up to HOUSE_FAUCET_DAILY wallets a day.
+const HOUSE_FAUCET_MUSDC = 5;
+const HOUSE_FAUCET_DAILY = 100;
+const houseFaucetDays = new Map<string, number>();
+async function sendTestMusdc(to: PublicKey): Promise<string | null> {
+  const faucet = await fetch(MUSDC_FAUCET, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet: to.toBase58() }),
+  }).catch(() => null);
+  if (faucet?.ok) return null;
+  const held = await tokenBalance(to, MUSDC);
+  if (held >= HOUSE_FAUCET_MUSDC) {
+    // The app shows this sentence as it is (it contains "faucet"), so it says what happened.
+    throw Object.assign(new Error(`you already have ${held.toFixed(2)} test mUSDC, enough to buy cover; the faucet only tops up wallets with less than ${HOUSE_FAUCET_MUSDC}`), { status: 400 });
   }
+  const day = new Date().toISOString().slice(0, 10);
+  const given = houseFaucetDays.get(day) ?? 0;
+  if (given >= HOUSE_FAUCET_DAILY) {
+    throw Object.assign(new Error(`the test token faucet answered ${faucet?.status ?? "nothing"}, try again later`), { status: 502 });
+  }
+  houseFaucetDays.set(day, given + 1);
+  const dest = getAssociatedTokenAddressSync(MUSDC, to);
+  const tx = new Transaction().add(
+    createAssociatedTokenAccountIdempotentInstruction(house.publicKey, dest, to, MUSDC),
+    createTransferCheckedInstruction(getAssociatedTokenAddressSync(MUSDC, house.publicKey), MUSDC, dest, house.publicKey, HOUSE_FAUCET_MUSDC * 1e6, 6),
+  );
+  return explorerTx(await sendAndConfirmTransaction(connection, tx, [house]));
+}
+
+// Tops up the sandbox wallet: test mUSDC and a little devnet SOL from the house.
+async function fundSandbox(wallet: PublicKey) {
+  if ((await tokenBalance(wallet, MUSDC)) < 2) await sendTestMusdc(wallet);
   if ((await connection.getBalance(wallet)) < 0.05 * LAMPORTS_PER_SOL) {
     const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: house.publicKey, toPubkey: wallet, lamports: 0.1 * LAMPORTS_PER_SOL }));
     await sendAndConfirmTransaction(connection, tx, [house]);
@@ -375,22 +408,17 @@ const routes: Record<string, Handler> = {
     return audit.result;
   },
 
-  // Devnet only: test mUSDC from the pm-AMM faucet and a little devnet SOL for fees.
+  // Devnet only: test mUSDC (from the pm-AMM faucet, or from the house when it refuses) and a little devnet SOL for fees.
   "POST /faucet": async (_url, req) => {
     const { wallet } = await readJson(req);
     const to = new PublicKey(wallet);
-    const faucet = await fetch(MUSDC_FAUCET, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ wallet: to.toBase58() }),
-    });
-    if (!faucet.ok) throw Object.assign(new Error(`the test token faucet answered ${faucet.status}, try again in a minute`), { status: 502 });
+    const musdcTx = await sendTestMusdc(to);
     let solTx: string | null = null;
     if ((await connection.getBalance(to)) < 0.05 * LAMPORTS_PER_SOL) {
       const tx = new Transaction().add(SystemProgram.transfer({ fromPubkey: house.publicKey, toPubkey: to, lamports: 0.1 * LAMPORTS_PER_SOL }));
       solTx = explorerTx(await sendAndConfirmTransaction(connection, tx, [house]));
     }
-    return { solTx };
+    return { solTx, musdcTx };
   },
 };
 
