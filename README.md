@@ -156,15 +156,16 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 
 `npx tsx scripts/audit-house.ts` in `backend/` (no keypair needed) reads from devnet every market the house
 created, every touch memo it published and every resolution, and flags any market resolved NO after a published
-touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 6 December:
+touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 8 December:
 
 | Markets created | Touches published | Resolved YES | Resolved NO | NO after a published touch |
 |---|---|---|---|---|
-| 33 | 6 | 27 | 6 | 0 |
+| 44 | 17 | 38 | 6 | 0 |
 
 The 21 YES resolutions without a memo are from before the memo existed (5 December); the house's markets include
 the throwaway spike of 24 November. Two test markets left open by an interrupted script were resolved NO on
-6 December, with no touch published for either.
+6 December, with no touch published for either. Five replay covers lost in Render restarts on 8 December had
+their touch published late, marked as such, and were resolved YES (`scripts/resolve-orphans.ts`).
 
 ### Next: the rules in our own program
 
@@ -271,6 +272,11 @@ happened in 0.71% of the year's 8-hour windows: the moves that liquidate are jum
 | The house's result | In a test where the price touched, the house lost the payout minus the premium, plus about 0.2 mUSDC in fees |
 
 ## Evidence (devnet)
+
+**Traction, counted from chain** (`npx tsx scripts/traction.ts 2026-12-02` in `backend/`). No outside users yet.
+Since 2 December the house opened 40 pm-AMM markets. Four wallets we control (Solflare on a Samsung S23, an emulator
+wallet, a script keypair and the judges' page wallet) bought 27 covers for 13.36 mUSDC and claimed 21 payouts worth
+427.11 mUSDC; most runs replay the 3 December wick, which touches by design.
 
 **Touch and payout** (test keypair). The full cycle on the 3 December replay, at the demo's price, with the touch
 published on chain (5 December 2026, test keypair through the API):
