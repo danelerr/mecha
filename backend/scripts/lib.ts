@@ -1,11 +1,11 @@
 // Shared by the end-to-end scripts: a devnet keypair stands in for the phone wallet, against the running API.
 import { Connection, Transaction, sendAndConfirmRawTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { DEVNET_RPC, MUSDC, loadKeypair } from "../src/config.js";
+import { devnetConnection, MUSDC, loadKeypair } from "../src/config.js";
 
 const API = process.env.MECHA_API ?? "http://localhost:8787";
 export const trader = loadKeypair("MECHA_TRADER_KEYPAIR");
-const connection = new Connection(DEVNET_RPC, "confirmed");
+const connection = devnetConnection();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export const musdc = async () =>

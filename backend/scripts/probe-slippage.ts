@@ -2,7 +2,7 @@
 // YES the model expects for the quoted premium with what the swap would give, simulated on devnet, now and a
 // few seconds later.
 import { Connection, PublicKey, Transaction } from "@solana/web3.js";
-import { DEVNET_RPC, devnetClient, loadKeypair } from "../src/config.js";
+import { devnetConnection, devnetClient, loadKeypair } from "../src/config.js";
 import { yesForUsdc } from "../src/amm.js";
 import { poolPrice, poolStateAt } from "../src/market.js";
 import { buildBuyCoverTx } from "../src/tx.js";
@@ -10,7 +10,7 @@ import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 
 const API = process.env.MECHA_API ?? "http://localhost:8787";
 const trader = loadKeypair("MECHA_TRADER_KEYPAIR");
-const connection = new Connection(DEVNET_RPC, "confirmed");
+const connection = devnetConnection();
 const { client } = devnetClient(loadKeypair("MECHA_HOUSE_KEYPAIR"));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

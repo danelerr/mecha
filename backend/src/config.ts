@@ -22,8 +22,13 @@ export function loadKeypair(envVar: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(json)));
 }
 
+// Confirmations arrive over a websocket subscription (signatureSubscribe), which some dedicated RPCs don't serve
+// (Alchemy answers "Method 'signatureSubscribe' not found"), so they always come from the public devnet websocket.
+export const DEVNET_WS = process.env.MECHA_DEVNET_WS || "wss://api.devnet.solana.com";
+export const devnetConnection = (rpc = DEVNET_RPC) => new Connection(rpc, { commitment: "confirmed", wsEndpoint: DEVNET_WS });
+
 export function devnetClient(signer: Keypair, rpc = DEVNET_RPC) {
-  const connection = new Connection(rpc, "confirmed");
+  const connection = devnetConnection(rpc);
   const provider = new AnchorProvider(connection, new Wallet(signer), { commitment: "confirmed" });
   return { connection, client: PmAmmClient.fromProvider(provider, PM_AMM_PROGRAM_ID, MUSDC) };
 }

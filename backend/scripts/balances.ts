@@ -2,7 +2,7 @@
 //   npx tsx scripts/balances.ts [address ...]
 import { Connection, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { DEVNET_RPC, MUSDC, loadKeypair } from "../src/config.js";
+import { devnetConnection, MUSDC, loadKeypair } from "../src/config.js";
 
 const wallets: [string, PublicKey][] = [];
 for (const v of ["MECHA_HOUSE_KEYPAIR", "MECHA_TRADER_KEYPAIR"]) {
@@ -10,7 +10,7 @@ for (const v of ["MECHA_HOUSE_KEYPAIR", "MECHA_TRADER_KEYPAIR"]) {
 }
 for (const a of process.argv.slice(2)) wallets.push(["address", new PublicKey(a)]);
 
-const connection = new Connection(DEVNET_RPC, "confirmed");
+const connection = devnetConnection();
 for (const [label, pk] of wallets) {
   const sol = (await connection.getBalance(pk)) / 1e9;
   let usdc = 0;
