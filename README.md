@@ -164,11 +164,11 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 
 `npx tsx scripts/audit-house.ts` in `backend/` (no keypair needed) reads from devnet every market the house
 or the cover program created, every touch memo it published and every resolution, and flags any market resolved NO after a published
-touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 8 December:
+touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 8 December, at 16:48 UTC:
 
-| Markets created | Touches published | Resolved YES | Resolved NO | NO after a published touch |
-|---|---|---|---|---|
-| 44 | 17 | 38 | 6 | 0 |
+| Markets created | By the cover program | Touches recorded | Resolved YES | Resolved NO | NO after a touch |
+|---|---|---|---|---|---|
+| 49 | 5 | 21 | 42 | 7 | 0 |
 
 The 21 YES resolutions without a memo are from before the memo existed (5 December); the house's markets include
 the throwaway spike of 24 November. Two test markets left open by an interrupted script were resolved NO on

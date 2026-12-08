@@ -359,7 +359,9 @@ export function MechaFeatureCover() {
               <Text style={[T.row, { color: C.text }]}>
                 Your payout is held in an on-chain market (pm-AMM) and you claim it in your wallet when the window ends.
               </Text>
-              <Text style={[T.row, { color: C.text }]}>Resolved by the Mecha keeper after the window ends. Trusted on devnet.</Text>
+              <Text style={[T.row, { color: C.text }]}>
+                Resolved by Mecha's program on Solana after the window ends: YES if the keeper recorded a touch, NO otherwise.
+              </Text>
               <Text style={[T.row, { color: C.text }]}>
                 It pays on the price, not on your account: adding margin, funding or cross-margin can move your real liquidation.
               </Text>
