@@ -15,7 +15,7 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 
 | Claim | How to check |
 |---|---|
-| Unit tests pass | `cd backend && npm ci && npm test` (15 tests, no network) |
+| Unit tests pass | `cd backend && npm ci && npm test` (16 tests, no network) |
 | A full cover works from a phone signed with Solflare | `docs/evidence.json`, run `s23-solflare-2026-12-06` |
 | The payout is held by the market, not by the house | Same file, run `touch-memo-2026-12-05`: the house withdraws all its liquidity and the claim still pays |
 | Each touch is published before resolution | The `touch` step of any run in `docs/evidence.json` (a Memo program transaction) |

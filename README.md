@@ -69,7 +69,7 @@ be caused on demand; a live cover watches Phoenix's SOL mark instead.
 | Who it is for | A trader holding a leveraged SOL long on Phoenix (for example from Solflare Perps) who can't watch the screen tonight |
 | Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet, about six minutes |
 | Proof | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), and the same runs as data in [`docs/evidence.json`](docs/evidence.json) |
-| Tests | `cd backend && npm test`: 15 tests (pricing, the keeper's decisions, the replay, the Phoenix reader), run by [GitHub Actions](https://github.com/danelerr/mecha/actions/workflows/test.yml) on every push |
+| Tests | `cd backend && npm test`: 16 tests (pricing, the keeper's decisions, the replay, the Phoenix reader, reading covers back from their memos), run by [GitHub Actions](https://github.com/danelerr/mecha/actions/workflows/test.yml) on every push |
 | Audit | [Audit the house](#audit-the-house): every market the house created, checked against its touch memos, from chain data |
 | Built | During the hackathon, from 2 December 2026 (first commit `53e5e5e`); see [What was built when](#what-was-built-when) |
 | For AI reviewers | [`AGENTS.md`](AGENTS.md): what is where, how to verify each claim, and the addresses involved |
@@ -263,6 +263,9 @@ happened in 0.71% of the year's 8-hour windows: the moves that liquidate are jum
 | A quick approval failed | The wallet sends the transaction, and RPC `sendTransaction` simulates it at "finalized" unless told otherwise. A buy built on a "confirmed" blockhash and approved within ~15 seconds failed in fakewallet with "Blockhash not found". The API now uses a finalized blockhash, which still leaves about 45 seconds to approve; the buy above was approved within two seconds |
 | A replay tick can step over the wick | In a replay a minute lasts under a second, so sampling the price at each check recorded the touch at 62.50 instead of 62.35. The keeper now takes the lowest candle played since its previous check |
 | In a replay the house can stop selling late | A keeper step that sends a transaction takes about 3 seconds, while the replay plays several recorded minutes. On 6 December the house stopped selling at 62.80, 0.44% above the level, rather than near the 1.5% buffer. In a live cover the price moves in real time, and a one-second check is much finer |
+| A wallet's signature is not a landed transaction | On 8 December Solflare returned a signature for a claim that never reached a block, and the app showed it as claimed. The app now shows a buy or a claim only once the trader's YES balance changes on chain, and says the network dropped it otherwise. The claim in the pitch video was sent again and [landed](https://explorer.solana.com/tx/4tMTcofW4ncv4cXUh5XaYP13Ks6o3BaSveS9cTJqFyn79rNSXkLt3p42ZLQDEjGgFvogqgMZLMZhaEeb7CcQCHus?cluster=devnet) |
+| The test-token faucet runs out | The pm-AMM devnet faucet has a daily cap shared by everyone, and on 8 December it answered 429 for hours. When it refuses, the house sends 5 mUSDC of its own to wallets holding less, up to 100 wallets a day |
+| A restart forgot the open covers | Render's free plan keeps no disk, so a deploy or a restart emptied `data/covers.json` and the keeper stopped watching covers in progress. Each cover's terms are now published in a memo when it opens, and on start the API reads the house's memos back, touches included (`src/recover.ts`). Tested by killing the API after a touch and deleting its file: the cover came back, resolved YES and paid 20.11 mUSDC |
 | The house's result | In a test where the price touched, the house lost the payout minus the premium, plus about 0.2 mUSDC in fees |
 
 ## Evidence (devnet)
@@ -321,7 +324,7 @@ Every run, including the first full cycle on 3 December and the scripted ones, i
 ```sh
 cd backend && npm install
 MECHA_HOUSE_KEYPAIR=/path/to/devnet-only-keypair.json npm run serve   # API + keeper on :8787
-npm test   # 15 tests: pricing, touch frequency, the replay's low, the keeper's decisions, the Phoenix reader
+npm test   # 16 tests: pricing, touch frequency, the replay's low, the keeper's decisions, the Phoenix reader, cover memos
 ```
 
 The judges' page is served by the same process at `/try`; set `MECHA_SANDBOX_KEYPAIR` to a second devnet keypair

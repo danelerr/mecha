@@ -43,7 +43,7 @@ export function touchMemo(cover: Pick<CoverRecord, "market" | "level">, touch: P
   return `mecha touch market=${cover.market} price=${touch.price} level=${cover.level} at=${new Date(touch.at).toISOString()} source=${touch.source}`;
 }
 
-async function publishMemo(connection: Connection, house: Keypair, text: string): Promise<string> {
+export async function publishMemo(connection: Connection, house: Keypair, text: string): Promise<string> {
   const ix = new TransactionInstruction({
     programId: MEMO_PROGRAM,
     keys: [{ pubkey: house.publicKey, isSigner: true, isWritable: false }],

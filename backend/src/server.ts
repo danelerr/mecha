@@ -16,7 +16,8 @@ import { liveQuote, pushDownTo } from "./market.js";
 import { markPrice, traderAccount } from "./phoenix.js";
 import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
-import { replayPlayMs, startKeeper } from "./keeper.js";
+import { publishMemo, replayPlayMs, startKeeper } from "./keeper.js";
+import { coverMemo, recoverCovers } from "./recover.js";
 import { loadReplay, type ReplayPath } from "./replay.js";
 import { auditHouse, type HouseAudit } from "./audit.js";
 
@@ -193,6 +194,8 @@ async function openCover(r: CoverRequest) {
     sandbox: r.sandbox || undefined,
   };
   store.put(cover);
+  // The terms go on chain too, so a restart without a disk can read the cover back (recover.ts).
+  publishMemo(connection, house, coverMemo(cover)).catch((e) => console.error(`cover memo of ${cover.market}:`, String((e as Error).message).slice(0, 120)));
   return {
     cover,
     fairProbability: price.fairProbability,
@@ -444,7 +447,12 @@ createServer(async (req, res) => {
   }
 }).listen(PORT, () => {
   console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`);
-  startKeeper(client, connection, house, store, { sandboxTrader });
+  // Covers from the last day that the local file lost (a restart on Render) come back from the house's memos
+  // before the keeper starts.
+  recoverCovers(connection, house.publicKey, store, Date.now() - 24 * 3_600_000)
+    .then((n) => n && console.log(`recovered ${n} covers from their memos on chain`))
+    .catch((e) => console.error("recovering covers:", String((e as Error).message).slice(0, 120)))
+    .finally(() => startKeeper(client, connection, house, store, { sandboxTrader }));
   // Render's free plan stops a service after 15 minutes without inbound requests, and GitHub runs scheduled checks
   // hours late. On Render (which sets RENDER_EXTERNAL_URL) the service requests its own public URL every ten
   // minutes, so a judge never waits for it to wake up.
