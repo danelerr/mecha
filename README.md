@@ -345,6 +345,9 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
 - `pitch-stats.ts`: the figures in "The problem".
 - `save-candles.ts`: saves the year of SOL candles the API falls back to when no Binance host answers.
 - `balances.ts [address …]`: devnet SOL and mUSDC.
+- `resolve-orphans.ts <market …>`: on 8 December five replay covers were lost in Render restarts, before covers
+  were published on chain. It published each missed touch, marked as late, and resolved them YES, as the keeper would
+  have. `inspect-markets.ts` prints what the chain says about a market.
 - `gate.ts`, `probe-slippage.ts`, `probe-min-price.ts`, `liquidity-table.ts`: the measurements in "What we
   measured" and `docs/GATE-2026-12-03.md`. `save-replay.ts` recorded `data/replay-sol-2026-12-03.json`;
   `fund-devnet.ts` funds the devnet house.
