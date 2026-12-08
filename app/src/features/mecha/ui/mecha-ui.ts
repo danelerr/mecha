@@ -13,6 +13,9 @@ export const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour:
 export function friendlyError(error: unknown, action: string): string {
   const raw = error instanceof Error ? error.message : String((error as { message?: unknown })?.message ?? error)
   console.warn(`[mecha] ${action}:`, raw)
+  if (/did not land on chain/.test(raw)) {
+    return `The network dropped the transaction, so nothing changed. Try to ${action} again.`
+  }
   if (/TimeoutException|Timed out waiting/i.test(raw)) {
     return `The wallet did not respond. Open your wallet app, then try to ${action} again.`
   }

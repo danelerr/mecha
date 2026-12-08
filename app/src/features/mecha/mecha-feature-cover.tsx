@@ -89,12 +89,14 @@ export function MechaFeatureCover() {
         mode: source,
       })
       const market = opened.cover.market
+      const bought = async () => (await mechaApi.cover(market)).traderYes > 0
       let signature: string | undefined
       try {
         signature = await signAndSend(opened.transaction)
       } catch (e) {
-        if (!(await landed(async () => (await mechaApi.cover(market)).traderYes > 0))) throw e
+        if (!(await landed(bought))) throw e
       }
+      if (signature && !(await landed(bought, 20))) throw new Error('did not land on chain')
       await mechaApi.reportBuy(market, signature).catch(() => undefined)
       return { cover: opened.cover, signature }
     },

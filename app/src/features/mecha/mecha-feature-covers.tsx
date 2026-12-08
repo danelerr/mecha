@@ -225,12 +225,17 @@ export function MechaFeatureCovers() {
   const claim = useMutation({
     mutationFn: async (market: string) => {
       const { transaction } = await mechaApi.claim(market, account!.address)
+      const paid = async () => (await mechaApi.cover(market)).traderYes === 0
+      let signature = ''
       try {
-        return { market, signature: await signAndSend(transaction) }
+        signature = await signAndSend(transaction)
       } catch (e) {
-        if (await landed(async () => (await mechaApi.cover(market)).traderYes === 0)) return { market, signature: '' }
+        if (await landed(paid)) return { market, signature }
         throw e
       }
+      // The wallet returns a signature once it sends. It counts as claimed only when the chain shows it.
+      if (!(await landed(paid, 20))) throw new Error('did not land on chain')
+      return { market, signature }
     },
     onSuccess: ({ market, signature }) => {
       setClaimed((c) => ({ ...c, [market]: signature }))

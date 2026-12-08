@@ -111,7 +111,8 @@ async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> 
 // seconds.
 const yesMints = new Map<string, PublicKey>();
 const yesHeld = new Map<string, { at: number; amount: number }>();
-async function marketStatus(cover: CoverRecord) {
+// fresh: skip the cache, for the app checking whether its own transaction landed.
+async function marketStatus(cover: CoverRecord, fresh = false) {
   let yesMint = yesMints.get(cover.market);
   if (!yesMint) {
     const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
@@ -119,7 +120,7 @@ async function marketStatus(cover: CoverRecord) {
   }
   // What the trader holds now: YES tokens before a claim, none after.
   const cached = yesHeld.get(cover.market);
-  const ttl = cover.resolved ? (cached?.amount === 0 ? Infinity : 8_000) : 4_000;
+  const ttl = fresh ? 0 : cover.resolved ? (cached?.amount === 0 ? Infinity : 8_000) : 4_000;
   let traderYes = cached && Date.now() - cached.at < ttl ? cached.amount : undefined;
   if (traderYes === undefined) {
     traderYes = yesMint ? await tokenBalance(new PublicKey(cover.trader), yesMint) : 0;
@@ -329,7 +330,7 @@ const routes: Record<string, Handler> = {
   "GET /cover": async (url) => {
     const cover = store.get(required(url, "market"));
     if (!cover) throw Object.assign(new Error("unknown market"), { status: 404 });
-    return marketStatus(cover);
+    return marketStatus(cover, true);
   },
 
   "GET /covers": async (url) => {
@@ -337,7 +338,7 @@ const routes: Record<string, Handler> = {
     const mine = store.all().filter((c) => c.trader === trader).sort((a, b) => b.createdAt - a.createdAt);
     // A cover is opened before the trader signs. One whose buy was never signed still gets resolved by the
     // keeper, so only covers with a buy on record, or cover tokens in the wallet, belong to the trader.
-    const withStatus = await Promise.all(mine.map(marketStatus));
+    const withStatus = await Promise.all(mine.map((c) => marketStatus(c)));
     return withStatus.filter((c) => c.buyTx || (c.traderYes ?? 0) > 0);
   },
 

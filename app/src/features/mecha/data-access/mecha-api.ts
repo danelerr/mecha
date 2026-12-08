@@ -111,10 +111,10 @@ export const mechaApi = {
 
 export const explorerTx = (signature: string) => `https://explorer.solana.com/tx/${signature}?cluster=devnet`
 
-// A wallet can send a transaction and still close without answering. Before calling that a failure, check the
-// chain for a few seconds.
-export async function landed(check: () => Promise<boolean>) {
-  for (let i = 0; i < 8; i++) {
+// A wallet can send a transaction and still close without answering, and a signature it returns can still be
+// dropped before it reaches a block. Either way, the chain decides: check it for a few seconds.
+export async function landed(check: () => Promise<boolean>, tries = 8) {
+  for (let i = 0; i < tries; i++) {
     if (await check().catch(() => false)) return true
     await new Promise((r) => setTimeout(r, 2_000))
   }
