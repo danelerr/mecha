@@ -8,6 +8,8 @@ the cover ends. *Mecha* is Spanish for a candle's wick.
 
 **Pitch video (2:44):** [youtu.be/BICz5XLEPIg](https://youtu.be/BICz5XLEPIg).
 **Try it without a wallet:** [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try).
+**On Android:** [mecha.apk](https://github.com/danelerr/mecha/releases/tag/v1.0.0), with Solflare (or any Mobile Wallet Adapter
+wallet) set to devnet; the app gives you test mUSDC.
 **Devnet only, with test tokens.** Phoenix is only read, never traded. Built for the Solana Perps and Prediction
 Markets hackathon, 2–8 December 2026.
 
