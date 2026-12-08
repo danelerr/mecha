@@ -1,0 +1,43 @@
+{
+  "program": "EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg",
+  "marketA": "FZtJFcJW1itdifHpWWyaSaJi1hpH4oALX2oN9BRnm9Ey",
+  "marketB": "Az3hdbcDaZ6XmBFvZJRcdLNHwbSUtCmEq4YD3V8J4E1b",
+  "results": [
+    {
+      "attempt": "The keeper changes the touch it recorded on A",
+      "expected": "refused: AlreadyTouched",
+      "outcome": "Program EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg failed: custom program error: 0x5",
+      "tx": "https://explorer.solana.com/tx/24MG6wW8JCnAG47Y7dExDkHVbZA31Z6zWHNvJju9aBHgiQ5YqkCTbXDBW94mU58km3EnF9jiYVHxqpNXzvviW6s2?cluster=devnet"
+    },
+    {
+      "attempt": "Anyone resolves A before it ends",
+      "expected": "refused: NotEnded",
+      "outcome": "Program EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg failed: custom program error: 0x6",
+      "tx": "https://explorer.solana.com/tx/2uV2WPk6LQQdDtftJa4r6dxdu7t8r9YZBwLNpgzWQRc7FK89WtxQBs7rUX29EdhMkev9t6oN5vew25NjmVMiK2P7?cluster=devnet"
+    },
+    {
+      "attempt": "The house resolves A NO directly in pm-AMM, after a recorded touch",
+      "expected": "refused: Unauthorized",
+      "outcome": "Program log: AnchorError caused by account: market. Error Code: Unauthorized. Error Number: 6008. Error Message: Unauthorized.",
+      "tx": "https://explorer.solana.com/tx/5sSCg4Y8NpVNMnivja5j2esq91bH1PN8qf5wFsaVv9fRWkuDfsEdsdXJE4Yyf95DBwToxDcuQxALXvJMd5G6Xe36?cluster=devnet"
+    },
+    {
+      "attempt": "The keeper records a touch on B after it ended",
+      "expected": "refused: Ended",
+      "outcome": "Program EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg failed: custom program error: 0x4",
+      "tx": "https://explorer.solana.com/tx/54UiJ2JzgSxnNCuMdj8NeZrErftPPwb6uG8ozBu35iAtBqmaynEK1ZihtBFZwyxTtt8KdVmYcyvhf3oPXN4bZqPF?cluster=devnet"
+    },
+    {
+      "attempt": "A wallet that is not the house resolves A through the program",
+      "expected": "YES",
+      "outcome": "succeeded",
+      "tx": "https://explorer.solana.com/tx/2BWMAMt6NGtik48YXDo3hCENTRSyQ3QYemNY7C4wuMwYqCGfUS8m1x7LxqGGFhvjHafka1K6mHgtHTtcXDhnMqL4?cluster=devnet"
+    },
+    {
+      "attempt": "A wallet that is not the house resolves B through the program",
+      "expected": "NO",
+      "outcome": "succeeded",
+      "tx": "https://explorer.solana.com/tx/oRmtUJ5Vk3Nr6d5iBGRw45PwKgD6jofPsSSRe4EcELiyvHazZEh353H5zpWjvH4yYkrZ6cC5AFkjgajkBkTj5sF?cluster=devnet"
+    }
+  ]
+}

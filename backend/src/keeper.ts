@@ -11,6 +11,7 @@ import { markPrice } from "./phoenix.js";
 import { loadReplay, replayLowBetween } from "./replay.js";
 import { explorerTx } from "./config.js";
 import { buildClaimTx } from "./tx.js";
+import { reportTouch, resolveCover } from "./program.js";
 
 export const FREEZE_BUFFER = 0.015; // stop selling once the price is within 1.5% of the barrier
 export const CLOSE_BEFORE_END_SECS = 25;
@@ -79,6 +80,23 @@ export function startKeeper(
     const nowSecs = now / 1000;
     const market = new PublicKey(cover.market);
 
+    // A cover opened through Mecha's program pays only if the touch is recorded there before the end, so that
+    // report comes first, retried on every tick until it lands or the market ends.
+    if (cover.program && cover.touch && !cover.touchReportTx && nowSecs < cover.endTs) {
+      cover.touchReportTries = (cover.touchReportTries ?? 0) + 1;
+      try {
+        cover.touchReportTx = explorerTx(await reportTouch(connection, house, market, cover.touch.price, cover.touch.at));
+        log(`[keeper] touch of ${cover.market} recorded in the cover program`);
+      } catch (e) {
+        const msg = String((e as Error).message);
+        // 0x5 is AlreadyTouched: recorded before a restart, so there is nothing left to do.
+        if (/custom program error: 0x5\b/.test(msg)) cover.touchReportTx = "already recorded";
+        else log(`[keeper] could not record the touch of ${cover.market}: ${msg.slice(0, 120)}`);
+      }
+      store.put(cover);
+      return;
+    }
+
     // Publish a recorded touch on chain, retrying on the next ticks if the RPC drops it. It goes out on the
     // tick after the touch, so pulling the house's liquidity comes first.
     if (cover.touch && !cover.touch.tx && (cover.touch.memoTries ?? 0) < MEMO_TRIES) {
@@ -118,6 +136,16 @@ export function startKeeper(
         const side = onChain.winningSide === 1 ? "yes" : "no";
         cover.resolved = { side, at: now };
         log(`[keeper] found ${cover.market} already resolved ${side.toUpperCase()} on chain`);
+        store.put(cover);
+        return;
+      }
+      if (cover.program) {
+        // The program picks the side from the touch it recorded; the house cannot choose it.
+        const sig = await resolveCover(connection, house, market);
+        const after = await client.fetchMarket(market);
+        const side = after?.winningSide === 1 ? "yes" : "no";
+        cover.resolved = { side, tx: explorerTx(sig), at: now };
+        log(`[keeper] the cover program resolved ${cover.market} ${side.toUpperCase()}`);
         store.put(cover);
         return;
       }

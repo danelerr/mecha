@@ -4,6 +4,7 @@
 // and a NO resolution.
 import { type Connection, PublicKey } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
+import { fetchCoverRecord, MECHA_PROGRAM, programAuthority } from "./program.js";
 
 // The touch memo started on 5 December 2026; markets that ended earlier were resolved before it existed.
 export const MEMO_SINCE = Date.UTC(2026, 11, 5, 17, 0) / 1000;
@@ -20,13 +21,18 @@ export interface MarketAudit {
     | "no, no touch published"
     | "yes, before the touch memo existed"
     | "yes without a published touch"
+    | "yes, touch recorded by the cover program"
+    | "no, no touch recorded by the cover program"
     | "NO AFTER A PUBLISHED TOUCH";
+  resolvedBy?: "cover program";
 }
 
 export interface HouseAudit {
   house: string;
   checkedAt: string;
   markets: number;
+  viaProgram: number;
+  program: string;
   touchesPublished: number;
   resolvedYes: number;
   resolvedNo: number;
@@ -54,7 +60,14 @@ async function touchMemos(connection: Connection, house: PublicKey) {
 
 export async function auditHouse(client: PmAmmClient, connection: Connection, house: PublicKey): Promise<HouseAudit> {
   // The market account starts with its creator, right after Anchor's 8-byte discriminator.
-  const markets = await (client.program.account as any).market.all([{ memcmp: { offset: 8, bytes: house.toBase58() } }]);
+  // Since 8 December covers are created by Mecha's cover program, whose address is the market's authority:
+  // those are audited too, and only the program can resolve them.
+  const byHouse = await (client.program.account as any).market.all([{ memcmp: { offset: 8, bytes: house.toBase58() } }]);
+  const byProgram = await (client.program.account as any).market.all([{ memcmp: { offset: 8, bytes: programAuthority.toBase58() } }]);
+  const viaProgram = new Set(byProgram.map((m: any) => m.publicKey.toBase58()));
+  const markets = [...byHouse, ...byProgram];
+  const records = new Map<string, Awaited<ReturnType<typeof fetchCoverRecord>>>();
+  for (const m of byProgram) records.set(m.publicKey.toBase58(), await fetchCoverRecord(connection, m.publicKey));
   const touches = await touchMemos(connection, house);
   const now = Date.now() / 1000;
   const results: MarketAudit[] = markets.map(({ publicKey, account }: any) => {
@@ -68,9 +81,18 @@ export async function auditHouse(client: PmAmmClient, connection: Connection, ho
       : now < endTs
         ? "open"
         : "awaiting resolution";
+    const record = records.get(market);
     const verdict: MarketAudit["verdict"] =
       result === "open" || result === "awaiting resolution"
         ? result
+        : record
+          ? result === "yes"
+            ? record.touched
+              ? "yes, touch recorded by the cover program"
+              : "yes without a published touch"
+            : record.touched
+              ? "NO AFTER A PUBLISHED TOUCH"
+              : "no, no touch recorded by the cover program"
         : result === "no"
           ? touch
             ? "NO AFTER A PUBLISHED TOUCH"
@@ -80,14 +102,16 @@ export async function auditHouse(client: PmAmmClient, connection: Connection, ho
             : endTs < MEMO_SINCE
               ? "yes, before the touch memo existed"
               : "yes without a published touch";
-    return { market, endTs, touch, result, verdict };
+    return { market, endTs, touch, result, verdict, ...(viaProgram.has(market) ? { resolvedBy: "cover program" as const } : {}) };
   });
   results.sort((a, b) => b.endTs - a.endTs);
   return {
     house: house.toBase58(),
     checkedAt: new Date().toISOString(),
     markets: results.length,
-    touchesPublished: results.filter((r) => r.touch).length,
+    viaProgram: viaProgram.size,
+    program: MECHA_PROGRAM.toBase58(),
+    touchesPublished: results.filter((r) => r.touch || r.verdict === "yes, touch recorded by the cover program").length,
     resolvedYes: results.filter((r) => r.result === "yes").length,
     resolvedNo: results.filter((r) => r.result === "no").length,
     noAfterTouch: results.filter((r) => r.verdict === "NO AFTER A PUBLISHED TOUCH").length,

@@ -90,10 +90,12 @@
   <dl>
     <div><dt>Not with the payout</dt><dd>The cover is the YES token of its own pm-AMM market, backed by the market's
       collateral. In step 2 the house withdraws all its liquidity, and step 5 still pays.</dd></div>
-    <div><dt>With the result, for now</dt><dd>Our keeper decides whether the price touched, and the house, as the
-      market's creator, resolves it; nothing on chain stops a NO after a touch. Each touch is published on chain the
-      moment the keeper sees it (step 3), so a NO after it would be on the record. Production needs an oracle and a
-      resolution the house can't choose.</dd></div>
+    <div><dt>Not with the result</dt><dd>Since 8 December each cover's market is created by Mecha's cover program
+      (<a href="https://explorer.solana.com/address/EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg?cluster=devnet">EAdJK7…s6yg</a>),
+      so only the program can resolve it: YES if a touch was recorded before the end, NO otherwise, and anyone can
+      trigger it. When the house tried to resolve one directly, pm-AMM refused it (Unauthorized).</dd></div>
+    <div><dt>With the touch, for now</dt><dd>Our keeper reports the touch to the program, and a report can't be
+      changed or removed. Next, an oracle's signed price lets the program check the touch itself.</dd></div>
   </dl>
 
   <h2>Audit the house</h2>
@@ -181,8 +183,8 @@ function renderSteps(c) {
   const steps = [
     { done: c && c.buyTx, what: "Cover bought", detail: c ? `20 mUSDC of cover for ${cents(c.premium)} mUSDC, signed by the server's test wallet` : "20 mUSDC of cover for about 0.28", tx: c && c.buyTx },
     { done: c && c.frozen, what: "House stops selling", detail: c && c.frozen ? `At ${c.frozen.price.toFixed(2)}, within 1.5% of the level: it pulls all its liquidity` : "When the price comes within 1.5% of the level", tx: c && c.frozen && c.frozen.tx },
-    { done: c && c.touch, what: "Touch published on chain", detail: c && c.touch ? `${c.touch.price.toFixed(2)}${touchTime ? ", the " + utc(Date.parse(touchTime[1])) + " candle" : ""}: a memo with the price, level, time and source` : "A memo with the price, level, time and source", tx: c && c.touch && c.touch.tx },
-    { done: c && c.resolved, what: "Market resolved", detail: c && c.resolved ? `${c.resolved.side.toUpperCase()}, after the window ends` : "After the window ends; pm-AMM allows nothing earlier", tx: c && c.resolved && c.resolved.tx },
+    { done: c && c.touch, what: c && c.program ? "Touch recorded in the cover program" : "Touch published on chain", detail: c && c.touch ? `${c.touch.price.toFixed(2)}${touchTime ? ", the " + utc(Date.parse(touchTime[1])) + " candle" : ""}${c.program ? ": recorded in Mecha's program, which cannot be changed after" : ": a memo with the price, level, time and source"}` : "Recorded on chain with the price and time", tx: c && (c.touchReportTx && c.touchReportTx.startsWith("http") ? c.touchReportTx : c.touch && c.touch.tx) },
+    { done: c && c.resolved, what: "Market resolved", detail: c && c.resolved ? `${c.resolved.side.toUpperCase()}, after the window ends${c.program ? ", by the cover program from the recorded touch" : ""}` : "After the window ends, by the cover program", tx: c && c.resolved && c.resolved.tx },
     { done: c && c.claimTx, what: "Payout claimed", detail: c && c.claimTx ? "The payout reaches the buyer's wallet, though the house pulled its liquidity in step 2" : "The buyer redeems the YES tokens for mUSDC", tx: c && c.claimTx },
   ];
   $("steps").innerHTML = steps
@@ -252,7 +254,7 @@ function renderAttacks(a) {
       $("aTouches").textContent = a.touchesPublished;
       $("aCheats").textContent = a.noAfterTouch;
       $("aCheats").className = a.noAfterTouch ? "liq" : "up";
-      $("auditNote").textContent = `${a.resolvedYes} resolved YES, ${a.resolvedNo} resolved NO. Covers resolved before the touch memo existed (5 December) have no memo. Checked at ${a.checkedAt.slice(11, 16)} UTC.`;
+      $("auditNote").textContent = `${a.resolvedYes} resolved YES, ${a.resolvedNo} resolved NO; ${a.viaProgram || 0} created and resolved by the cover program. Covers resolved before the touch memo existed (5 December) have no memo. Checked at ${a.checkedAt.slice(11, 16)} UTC.`;
     })
     .catch((e) => { $("auditNote").textContent = "Could not read the audit: " + e.message; });
   refresh();

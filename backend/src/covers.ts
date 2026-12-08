@@ -29,6 +29,9 @@ export interface CoverRecord {
   houseSettleTx?: string;
   sandbox?: boolean; // bought for the judges' page by the server's own test wallet, which also claims
   claimTx?: string; // the sandbox wallet's claim
+  program?: boolean; // opened through Mecha's cover program, which resolves it by the recorded touch
+  touchReportTx?: string; // the touch recorded in the cover program
+  touchReportTries?: number;
 }
 
 const FILE = process.env.MECHA_COVERS_FILE ?? "data/covers.json";

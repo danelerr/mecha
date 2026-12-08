@@ -20,6 +20,7 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 | The payout is held by the market, not by the house | Same file, run `touch-memo-2026-12-05`: the house withdraws all its liquidity and the claim still pays |
 | Each touch is published before resolution | The `touch` step of any run in `docs/evidence.json` (a Memo program transaction) |
 | The house never resolved NO after a published touch | `npx tsx scripts/audit-house.ts` in `backend/` (no keypair; reads devnet only), or `GET /audit` on the judges' host |
+| The house can't choose the result of a cover opened since 8 December | `backend/results/program-attacks-2026-12-08.json`: the house's direct NO after a recorded touch is refused by pm-AMM (Unauthorized); rerun with `npx tsx scripts/try-to-cheat-program.ts` (needs `MECHA_HOUSE_KEYPAIR` and `MECHA_SANDBOX_KEYPAIR`). Source: `program/src/lib.rs` |
 | Cheating is answered by the program on chain | `backend/results/attacks-2026-12-05.json`; rerun with `npx tsx scripts/try-to-cheat.ts` in `backend/` (devnet keypairs in `MECHA_HOUSE_KEYPAIR` and `MECHA_TRADER_KEYPAIR`) |
 | A judge can run a cover without a wallet | https://mecha-api-hlg0.onrender.com/try, or `POST /sandbox` then `GET /sandbox/latest` on the same host (a run takes about six minutes) |
 | The price comes from data | `backend/src/pricing.ts` and `backend/test/pricing.test.ts`; `GET /quote?distance=0.077&hours=8&payout=20&mode=replay` returns each step |
@@ -49,10 +50,12 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 
 | What | Address |
 |---|---|
+| Mecha cover program (creates and resolves each cover's market since 8 December) | `EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg` |
+| Its authority PDA (the markets' creator) | `4p4mBk2U9tXagarnpuu9dVM8jXtmebB5qeA1RagtdhSJ` |
 | pm-AMM program | `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y` |
 | mUSDC (test collateral, 6 decimals) | `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ` |
 | Memo program (touch records) | `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` |
-| House: creates and funds every market, runs the keeper | `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq` |
+| House: funds every market and runs the keeper (created the markets before 8 December) | `GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq` |
 | Judges' page test wallet | `G4VchavCBHYVRnBSpxxvXB9LwtLnzwyY7Ef15piyKaFY` |
 | Phoenix (mainnet, read-only) | `https://perp-api.phoenix.trade` |
 
@@ -60,11 +63,12 @@ publishes the touch on chain in a memo, resolves the market after it ends, and c
 
 The payout is held by pm-AMM: YES tokens are backed by the market's collateral, a market can be resolved only by
 its creator and only after it ends, and nothing lets the house take a buyer's payout once the market pays YES.
-What is trusted today is the result: the keeper decides whether the price touched, from Phoenix's mark (live) or
-the recorded candles (replay), and the house, as the creator, resolves the market. Nothing on chain stops it from
-resolving NO after a touch; each touch is published on chain before resolution, so that would be on the record.
-The README's "Next: the rules in our own program" describes how a Mecha program would make the result follow the
-published record.
+Since 8 December the market's creator is Mecha's cover program (`program/src/lib.rs`), so only the program can
+resolve it, and it resolves by its record: YES if the keeper recorded a touch before the end, NO otherwise, called
+by anyone. A record can't be changed, removed or made after the end. What is still trusted is the keeper reporting
+a touch that happened, from Phoenix's mark (live) or the recorded candles (replay); an oracle verified on chain is
+the next step. Covers opened before 8 December were created and resolved by the house, with each touch published
+in a memo first.
 
 Fees, measured: with Solflare (priority fee included) the buy and the claim cost 145,000 lamports each; without a
 priority fee, 5,000 each. The buy also sets aside about 0.0015 SOL of rent, returned at the claim.

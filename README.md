@@ -59,8 +59,9 @@ be caused on demand; a live cover watches Phoenix's SOL mark instead.
 |---|---|
 | Cover | Pays the amount you chose if SOL's price touches a level before a set time. You pay a premium for it |
 | pm-AMM | An automated market maker for outcome tokens on Solana, built by a third party ([PREDICT](https://predict-pm-amm.dev)). Each cover is its own pm-AMM market, and the cover is that market's YES token |
-| House | Mecha's devnet wallet. It creates each market and provides its liquidity, so it is the other side of every cover |
-| Keeper | Mecha's server process. It watches the price, stops the house selling near the level, publishes the touch on chain and resolves the market |
+| House | Mecha's devnet wallet. It funds each market and provides its liquidity, so it is the other side of every cover |
+| Cover program | Mecha's own Solana program ([`EAdJK7…s6yg`](https://explorer.solana.com/address/EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg?cluster=devnet)). Since 8 December it creates each cover's market, records the touch and resolves the market by that record, so the house can't choose the result |
+| Keeper | Mecha's server process. It watches the price, stops the house selling near the level, records the touch in the cover program and asks the program to resolve |
 | mUSDC | Test USDC on devnet |
 | Replay | The recorded 3 December prices, played in about seven minutes |
 
@@ -72,7 +73,8 @@ be caused on demand; a live cover watches Phoenix's SOL mark instead.
 | Try it, no wallet | [mecha-api-hlg0.onrender.com/try](https://mecha-api-hlg0.onrender.com/try): one button runs a full cover on devnet, about six minutes |
 | Proof | [`docs/EVIDENCE.md`](docs/EVIDENCE.md), and the same runs as data in [`docs/evidence.json`](docs/evidence.json) |
 | Tests | `cd backend && npm test`: 16 tests (pricing, the keeper's decisions, the replay, the Phoenix reader, reading covers back from their memos), run by [GitHub Actions](https://github.com/danelerr/mecha/actions/workflows/test.yml) on every push |
-| Audit | [Audit the house](#audit-the-house): every market the house created, checked against its touch memos, from chain data |
+| Program | [The cover program](#the-cover-program): Rust, `program/`, deployed on devnet as [`EAdJK7…s6yg`](https://explorer.solana.com/address/EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg?cluster=devnet) |
+| Audit | [Audit the house](#audit-the-house): every market the house or the program created, checked against its touch, from chain data |
 | Built | During the hackathon, from 2 December 2026 (first commit `53e5e5e`); see [What was built when](#what-was-built-when) |
 | For AI reviewers | [`AGENTS.md`](AGENTS.md): what is where, how to verify each claim, and the addresses involved |
 
@@ -81,8 +83,9 @@ be caused on demand; a live cover watches Phoenix's SOL mark instead.
 | Claim | Proof on devnet |
 |---|---|
 | A full cover works from the Android app, signed with Solflare through Mobile Wallet Adapter | Wallet `FLaV…roAK` on a Samsung S23, 6 December: [buy](https://explorer.solana.com/tx/2wXXsdRQg9SNuUt2ngnTyDbhng15uP7E7PTBzKnXVBEQ4abKHkEVXGL2CebxPWLgkNGU9uXwyLh1AFu49b8672bJ?cluster=devnet), [claim of 20.30 mUSDC](https://explorer.solana.com/tx/24rbxcUfrKD3pbrCWZTw6yKAV47PZUkgw7CwLCWcR5aYMTFPqK8tjUNk43eCy9YqVGv2MrYD8AakpwHHiNyrrQFd?cluster=devnet) |
-| The payout is held by the market from the purchase: the house can't take it back (it still decides YES or NO, see [What you have to trust](#what-you-have-to-trust-and-what-you-dont)) | The house [withdrew all its liquidity](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet) from the market, and the [claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet) still paid 20.38 mUSDC |
+| The payout is held by the market from the purchase: the house can't take it back | The house [withdrew all its liquidity](https://explorer.solana.com/tx/2Huhq3MwnFCdEgQnk8qff59iLdVgTkYF43JjrhqAX21K5di1qN6uRv8tdH2y4a3L86mfgAMeYW6xo4fahuHAabxQ?cluster=devnet) from the market, and the [claim](https://explorer.solana.com/tx/3kL5i3hnTTp2umK3D4XczGuhG6RjBLc97uvyUxc2U6yWvgHaBUbFvrbTzQLASzCrR2K6i7zNUjRdM2VMizTT1s6x?cluster=devnet) still paid 20.38 mUSDC |
 | Each touch is published on chain before the market can be resolved | [Memo](https://explorer.solana.com/tx/4rsZfQcLZ7mAvsgMyr93sjFWNGa4wNxJa8qgskyv97TbTLmonZF5G3qbmbtTbkPRmhgURsmRN8Zd225jJv8nBa54?cluster=devnet) with price, level, time and source, 5 s after the keeper saw it |
+| The house can't choose the result: the cover program creates the market and resolves it by the recorded touch | [The cover program](#the-cover-program): the house's own attempt to resolve NO after a touch, refused on chain, and a full cover through the program from the API, claimed for 20.11 mUSDC |
 | A judge can run a full cover without a wallet | The judges' page; a [run on Render](docs/EVIDENCE.md#5-december-2026-the-judges-page-on-render-a-full-run-with-no-wallet) with every step linked |
 | The price is estimated from data, and each step is shown | A year of hourly SOL candles, this week's volatility and a 1.5× margin ([Pricing](#pricing)) |
 
@@ -96,8 +99,9 @@ answered each one on chain (`backend/scripts/try-to-cheat.ts`, 5 December 2026):
 | A trader buys cover after the house stopped selling, with the price at the level | [Rejected: InsufficientLiquidity (6004)](https://explorer.solana.com/tx/4W8Sb5SREmM27WpN1FPrmhG2dR7mWHZ7ZZxgwNoWGr42PJTuYsa3c8Pke892HCk2g3UsYXTBXPFepCo7wGdQUGm6?cluster=devnet) |
 | A trader claims a payout on a cover that lost | [Paid 0 mUSDC and burned the 6.48 losing tokens](https://explorer.solana.com/tx/YRjXjnYjy3aQ8kX1auePtVSwugPoeyPb1s2hdVyHjyYEeLDcMpX7gUkLbiu7xe7zCLCAcbYAJT92E2p8WsbBPdR?cluster=devnet) |
 
-What the program does not stop today: the house, as the market's creator, resolving NO after a touch. The touch
-memo makes that visible on chain; [the next version](#next-the-rules-in-our-own-program) removes it.
+Those attempts ran against markets the house created, which pm-AMM lets the house alone resolve: nothing there
+stopped a NO after a touch. Since 8 December the cover program creates the markets instead, and the same attempt
+is refused; see [The cover program](#the-cover-program).
 
 **The hackathon's criteria, and where to see each one:**
 
@@ -116,7 +120,7 @@ memo makes that visible on chain; [the next version](#next-the-rules-in-our-own-
  1. Read the position ── Phoenix public API (mainnet, read-only): liquidationPrice, mark
  2. Quote ─────────────────────────────────────────────►  touch probability from a year of SOL
                                                           prices, adjusted for current volatility
- 3. Cover ─────────────────────────────────────────────►  house opens a pm-AMM market
+ 3. Cover ─────────────────────────────────────────────►  the cover program opens a pm-AMM market
                                                           "SOL ≤ level before T", seeds it at the
                                                           quote, returns the unsigned buy tx
  4. Wallet signs the buy (the trader approves in the wallet)
@@ -124,10 +128,11 @@ memo makes that visible on chain; [the next version](#next-the-rules-in-our-own-
                                                           · price within 1.5% of the level → house
                                                             pulls its liquidity (stops selling),
                                                             and 25 s before expiry it does too
-                                                          · price ≤ level → records the touch and
-                                                            publishes it on chain (memo: price,
+                                                          · price ≤ level → records the touch in
+                                                            the cover program (and a memo: price,
                                                             level, time, source)
-                                                          · after expiry → resolves YES or NO
+                                                          · after expiry → the program resolves:
+                                                            YES if a touch was recorded, else NO
  5. Claim ◄──────────────────────────────────────────────  unsigned claim tx
     Wallet signs the claim and the payout arrives in mUSDC
 ```
@@ -146,16 +151,19 @@ keeper plays the recorded 3 December path over about seven minutes (Binance SOLU
 - **You don't trust the house with the payout.** The cover is the YES token of a pm-AMM market, backed by the
   market's collateral. On 5 December the house withdrew all its liquidity from a market and the trader's claim
   still paid 20.38 mUSDC (links under [Evidence](#evidence-devnet)).
-- **You do trust it with the result.** The keeper decides whether the price touched, and the house, as the
-  market's creator, resolves it: nothing on chain stops it from resolving NO after a touch. What limits that today
-  is visibility: each touch is published on chain the moment the keeper sees it, in a memo with the price, the
-  level, the time and the source, before the market can be resolved. A NO after a published touch would be on
-  the record. Production needs an oracle and a resolution the house can't choose (next section).
+- **You don't trust it with the result.** Since 8 December the cover program creates each market, so pm-AMM lets
+  only the program resolve it, and the program resolves by its record: YES if a touch was recorded before the end,
+  NO otherwise. Anyone can trigger it. When the house tried to resolve NO directly after a touch, pm-AMM refused
+  it (next section).
+- **You do trust the keeper to report a touch.** It reads the price and records the touch in the program; a
+  record can't be changed or removed, and can't be made after the end. With an oracle's signed price verified on
+  chain, the program would check the touch itself; that is the next step. Covers opened before 8 December were
+  resolved by the house, with each touch published in a memo first.
 
 ### Audit the house
 
 `npx tsx scripts/audit-house.ts` in `backend/` (no keypair needed) reads from devnet every market the house
-created, every touch memo it published and every resolution, and flags any market resolved NO after a published
+or the cover program created, every touch memo it published and every resolution, and flags any market resolved NO after a published
 touch. It does not use Mecha's database. The judges' page shows the same audit, live. On 8 December:
 
 | Markets created | Touches published | Resolved YES | Resolved NO | NO after a published touch |
@@ -167,22 +175,52 @@ the throwaway spike of 24 November. Two test markets left open by an interrupted
 6 December, with no touch published for either. Five replay covers lost in Render restarts on 8 December had
 their touch published late, marked as such, and were resolved YES (`scripts/resolve-orphans.ts`).
 
-### Next: the rules in our own program
+### The cover program
 
-Today the money's rules live in pm-AMM's program, and the touch is decided by our keeper. The next version moves
-the result into a Mecha program:
+`program/src/lib.rs`, about 250 lines of Rust, deployed on devnet as
+[`EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg`](https://explorer.solana.com/address/EAdJK7DYWgqE4XTuGCWU7p926Buz6UE9BXf2AyqTs6yg?cluster=devnet)
+on 8 December ([deploy](https://explorer.solana.com/tx/fNsB2uXw7hqT5SwV66hrb5xWzXKWbn6YdxrNd3Tvy5475VQDNXBwt7b32cSGh9mut9DWAXtu52CAko17VXPytgZ?cluster=devnet)). pm-AMM lets only a market's creator
+resolve it, so the program creates each cover's market through its own address (a PDA) and keeps a record per
+cover:
 
-1. The program creates each pm-AMM market through its own address (a PDA), so only the program can resolve it.
-2. The keeper can only report a touch for an open cover, before its end, and a report can't be changed.
-3. After the end, anyone can call `resolve`: the program resolves the market YES if a touch was reported in the
-   window and NO otherwise. The house can no longer choose the result.
-4. With an oracle's signed prices verified on chain, the program checks the reported price itself, and the keeper
-   only pays the fee.
+1. `create_cover` (house only): creates the pm-AMM market with the program's address as its authority, and the
+   record with the market's end. The house then funds the market and buys NO to the quote, as before.
+2. `report_touch` (keeper only): records the touch's price and time. Refused after the end, and refused if a
+   touch is already recorded, so a record can't be changed or removed.
+3. `resolve` (anyone, after the end): resolves the market YES if a touch was recorded and NO otherwise.
 
-Why it is not in this build: on 5 December Pyth's price service answered "unauthorized" to requests without an
-account, the free Pyth price on devnet updates about every 52 seconds and keeps no history (the demo replays
-3 December), and moving every market operation behind a program did not fit in the time left with the cycle
-tested end to end.
+Buys, liquidity and claims still go straight to pm-AMM, so the app did not change. What is left to trust is the
+keeper reporting a touch that happened; with an oracle's signed price verified on chain, the program would check
+it itself. Pyth's price service answered "unauthorized" without an account on 5 and 8 December, and the demo
+replays a past day that an on-chain oracle has no price for.
+
+**Try to cheat the program** (`backend/scripts/try-to-cheat-program.ts`, 8 December, preflight off so each
+program answered on chain; market A had a touch recorded, market B did not):
+
+| Attempt | What happened |
+|---|---|
+| The keeper changes the touch it recorded on A | [Refused: AlreadyTouched (5)](https://explorer.solana.com/tx/24MG6wW8JCnAG47Y7dExDkHVbZA31Z6zWHNvJju9aBHgiQ5YqkCTbXDBW94mU58km3EnF9jiYVHxqpNXzvviW6s2?cluster=devnet) |
+| Anyone resolves A before it ends | [Refused: NotEnded (6)](https://explorer.solana.com/tx/2uV2WPk6LQQdDtftJa4r6dxdu7t8r9YZBwLNpgzWQRc7FK89WtxQBs7rUX29EdhMkev9t6oN5vew25NjmVMiK2P7?cluster=devnet) |
+| The house resolves A NO directly in pm-AMM, after a recorded touch | [Refused by pm-AMM: Unauthorized (6008)](https://explorer.solana.com/tx/5sSCg4Y8NpVNMnivja5j2esq91bH1PN8qf5wFsaVv9fRWkuDfsEdsdXJE4Yyf95DBwToxDcuQxALXvJMd5G6Xe36?cluster=devnet) |
+| The keeper records a touch on B after it ended | [Refused: Ended (4)](https://explorer.solana.com/tx/54UiJ2JzgSxnNCuMdj8NeZrErftPPwb6uG8ozBu35iAtBqmaynEK1ZihtBFZwyxTtt8KdVmYcyvhf3oPXN4bZqPF?cluster=devnet) |
+| A wallet that is not the house resolves A through the program | [Resolved YES](https://explorer.solana.com/tx/2BWMAMt6NGtik48YXDo3hCENTRSyQ3QYemNY7C4wuMwYqCGfUS8m1x7LxqGGFhvjHafka1K6mHgtHTtcXDhnMqL4?cluster=devnet) |
+| A wallet that is not the house resolves B through the program | [Resolved NO](https://explorer.solana.com/tx/oRmtUJ5Vk3Nr6d5iBGRw45PwKgD6jofPsSSRe4EcELiyvHazZEh353H5zpWjvH4yYkrZ6cC5AFkjgajkBkTj5sF?cluster=devnet) |
+
+**A full cover through the program, from the API** (8 December, test keypair, `scripts/e2e-replay.ts`):
+[buy](https://explorer.solana.com/tx/26V1HYNRG1BwbzjvpTMC4LuNyYDvUcvmY9a6WEoiC7Fh6NSBLaZr18hni8kzBeHfBkcaZw4yJEV5Khe4X1iMvtjx?cluster=devnet) →
+[touch recorded in the program](https://explorer.solana.com/tx/23qcEM6gH8TDMU1JWBEHKjHkh94sdHbzh2gr6UgkNdWfFXrzNy9rkKvA4KP186CGDuupy9nzc5wqz6aJ5UQcnJQQ?cluster=devnet) →
+[resolved YES by the program](https://explorer.solana.com/tx/4K7XWAxUP5GyzbRpuqrGDd7pEQyRRnKD9S218R84zhn1K7EbhR9zeJhb3Meg6yhCFNWtoioRjAS2zSYrzkMceBNf?cluster=devnet) →
+[claim of 20.11 mUSDC](https://explorer.solana.com/tx/4VMK5U6GiNQvt4JHKiwgh5gjUEBZ3zJzGKTuqBJLDg9PveiYFXiHkG3xogG5xc61fmemU97EM8Wz4gwANaDdpLGR?cluster=devnet).
+
+**Build and deploy.** The last Solana CLI built for Windows (1.18) can't read SBPF v3, which devnet now
+requires, so the program is built with platform-tools v1.58 directly and deployed with a script:
+
+```sh
+cd program
+<platform-tools>/rust/bin/cargo build --release --target sbpfv3-solana-solana
+<platform-tools>/llvm/bin/llvm-objcopy --strip-all target/sbpfv3-solana-solana/release/mecha_cover.so target/deploy/mecha_cover.so
+cd ../backend && MECHA_PROGRAM_KEYPAIR=... npx tsx scripts/deploy-program.ts   # buffer, write, deploy
+```
 
 ## Why Solana
 
@@ -351,6 +389,8 @@ Scripts in `backend/scripts/`, run with `npx tsx`, devnet keypairs only:
   the resolution, and claims.
 - `e2e-live-no-touch.ts`: buys a live cover 15% under the SOL mark for an hour and waits for the NO resolution.
 - `try-to-cheat.ts`: the four attempts to cheat, sent with preflight off; writes `results/attacks-<date>.json`.
+- `try-to-cheat-program.ts`: the attempts against the cover program; writes `results/program-attacks-<date>.json`.
+  `test-program.ts` runs the program's rules once; `deploy-program.ts` deploys it.
 - `pitch-stats.ts`: the figures in "The problem".
 - `save-candles.ts`: saves the year of SOL candles the API falls back to when no Binance host answers.
 - `balances.ts [address …]`: devnet SOL and mUSDC.

@@ -18,6 +18,10 @@ import { buildBuyCoverTx, buildClaimTx } from "./tx.js";
 import { CoverStore, type CoverRecord } from "./covers.js";
 import { publishMemo, replayPlayMs, startKeeper } from "./keeper.js";
 import { coverMemo, recoverCovers } from "./recover.js";
+import { createCoverMarket } from "./program.js";
+
+// New covers go through Mecha's cover program unless MECHA_USE_PROGRAM=0.
+const USE_PROGRAM = process.env.MECHA_USE_PROGRAM !== "0";
 import { loadReplay, type ReplayPath } from "./replay.js";
 import { auditHouse, type HouseAudit } from "./audit.js";
 
@@ -165,12 +169,13 @@ async function openCover(r: CoverRequest) {
   const durationSecs =
     mode === "replay" ? (r.sandbox ? SANDBOX_REPLAY_SECS : REPLAY_DURATION_SECS) : Math.round(Number(r.durationSecs ?? hours * 3600));
 
-  const created = await client.send.createMarket({
+  const params = {
     name: `SOL<=${level.toFixed(2)} ${mode === "replay" ? "replay" : `${hours}h`}`,
     durationSecs,
     initialPriceBps: Math.round(Math.max(price.quotedProbability, MIN_SEED_PRICE) * 10_000),
     depositUsdc: payout * POOL_MULTIPLE,
-  });
+  };
+  const created = USE_PROGRAM ? await createCoverMarket(connection, client, house, params) : await client.send.createMarket(params);
   const market = new PublicKey(created.marketPda);
   const push = await pushDownTo(client, market, price.quotedProbability);
   const q = await liveQuote(client, market, payout, SIGNING_SECS);
@@ -192,6 +197,7 @@ async function openCover(r: CoverRequest) {
     createdAt: Date.now(),
     endTs: Number(m.endTs.toString()),
     sandbox: r.sandbox || undefined,
+    program: USE_PROGRAM || undefined,
   };
   store.put(cover);
   // The terms go on chain too, so a restart without a disk can read the cover back (recover.ts).

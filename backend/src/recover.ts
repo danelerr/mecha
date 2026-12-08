@@ -20,6 +20,7 @@ const TERMS = [
   "createdAt",
   "endTs",
   "sandbox",
+  "program",
 ] as const;
 
 export function coverMemo(cover: CoverRecord): string {
