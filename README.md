@@ -273,10 +273,13 @@ happened in 0.71% of the year's 8-hour windows: the moves that liquidate are jum
 
 ## Evidence (devnet)
 
-**Traction, counted from chain** (`npx tsx scripts/traction.ts 2026-12-02` in `backend/`). No outside users yet.
+**Traction, counted from chain** (`npx tsx scripts/traction.ts 2026-12-02` in `backend/`).
 Since 2 December the house opened 40 pm-AMM markets. Four wallets we control (Solflare on a Samsung S23, an emulator
 wallet, a script keypair and the judges' page wallet) bought 27 covers for 13.36 mUSDC and claimed 21 payouts worth
-427.11 mUSDC; most runs replay the 3 December wick, which touches by design.
+427.11 mUSDC; most runs replay the 3 December wick, which touches by design. One wallet we do not control,
+`961uWJ…oiLY1`, bought 25 mUSDC of YES on a live one-hour cover (SOL ≤ 54.97) on 4 December
+([transaction](https://explorer.solana.com/tx/pavwujKTwYGwcARmAcrFH8HLgkZhjd1nQYz7Gkkr1q6rmW5bJmJJYYwiw2U1dAiixzk8DUi8z9EncD8Zk86kCL2?cluster=devnet));
+the price did not touch and the market resolved NO.
 
 **Touch and payout** (test keypair). The full cycle on the 3 December replay, at the demo's price, with the touch
 published on chain (5 December 2026, test keypair through the API):
