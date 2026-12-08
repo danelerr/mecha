@@ -416,4 +416,12 @@ createServer(async (req, res) => {
 }).listen(PORT, () => {
   console.log(`Mecha API on http://localhost:${PORT} (house ${house.publicKey.toBase58()})`);
   startKeeper(client, connection, house, store, { sandboxTrader });
+  // Render's free plan stops a service after 15 minutes without inbound requests, and GitHub runs scheduled checks
+  // hours late. On Render (which sets RENDER_EXTERNAL_URL) the service requests its own public URL every ten
+  // minutes, so a judge never waits for it to wake up.
+  const self = process.env.RENDER_EXTERNAL_URL;
+  if (self) {
+    setInterval(() => fetch(`${self}/health`).catch(() => undefined), 10 * 60_000);
+    console.log(`keeping ${self} awake`);
+  }
 });
