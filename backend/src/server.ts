@@ -4,7 +4,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
-import { devnetClient, explorerTx, loadKeypair, MUSDC, MUSDC_FAUCET } from "./config.js";
+import { devnetClient, explorerTx, loadKeypair, MUSDC, MUSDC_FAUCET, PUBLIC_DEVNET_RPC } from "./config.js";
 import { type Candle, fetchHourlyCandles } from "./history.js";
 import { estimatePrice } from "./pricing.js";
 import { MIN_SEED_PRICE, quoteCover, seededPool } from "./amm.js";
@@ -38,6 +38,9 @@ const HOUSE_MIN_SOL = 0.3;
 const house = loadKeypair("MECHA_HOUSE_KEYPAIR");
 const sandboxTrader = process.env.MECHA_SANDBOX_KEYPAIR ? loadKeypair("MECHA_SANDBOX_KEYPAIR") : null;
 const { connection, client } = devnetClient(house);
+// The audit reads every market the house created with getProgramAccounts, which a dedicated RPC's free tier may
+// not serve, so it uses the public RPC; it runs at most every five minutes.
+const audits = devnetClient(house, PUBLIC_DEVNET_RPC);
 const store = new CoverStore();
 
 let candles: Candle[] = [];
@@ -103,10 +106,25 @@ async function tokenBalance(owner: PublicKey, mint: PublicKey): Promise<number> 
   });
 }
 
+// The public devnet RPC rate-limits (HTTP 429), and the app asks for every cover every few seconds. A market's YES
+// mint never changes, and a claimed cover stays claimed, so those are read once; the rest is reused for a few
+// seconds.
+const yesMints = new Map<string, PublicKey>();
+const yesHeld = new Map<string, { at: number; amount: number }>();
 async function marketStatus(cover: CoverRecord) {
-  const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
+  let yesMint = yesMints.get(cover.market);
+  if (!yesMint) {
+    const m = await withRetry(() => client.fetchMarket(new PublicKey(cover.market)));
+    if (m) yesMints.set(cover.market, (yesMint = m.yesMint));
+  }
   // What the trader holds now: YES tokens before a claim, none after.
-  const traderYes = m ? await tokenBalance(new PublicKey(cover.trader), m.yesMint) : 0;
+  const cached = yesHeld.get(cover.market);
+  const ttl = cover.resolved ? (cached?.amount === 0 ? Infinity : 8_000) : 4_000;
+  let traderYes = cached && Date.now() - cached.at < ttl ? cached.amount : undefined;
+  if (traderYes === undefined) {
+    traderYes = yesMint ? await tokenBalance(new PublicKey(cover.trader), yesMint) : 0;
+    yesHeld.set(cover.market, { at: Date.now(), amount: traderYes });
+  }
   // When the replay's last recorded minute plays, so the app's replay clock matches the keeper's.
   const playEndsAt = cover.mode === "replay" ? cover.createdAt + replayPlayMs(cover) : undefined;
   return { ...cover, traderYes, playEndsAt };
@@ -223,7 +241,11 @@ function latestAttacks(): unknown {
 type Handler = (url: URL, req: IncomingMessage) => Promise<unknown>;
 
 const routes: Record<string, Handler> = {
-  "GET /health": async () => ({ ok: true, house: house.publicKey.toBase58(), covers: store.all().length }),
+  // ?rpc=1 also checks the devnet RPC, for the GitHub check that keeps the judges' page awake and alerts when it breaks.
+  "GET /health": async (url) => {
+    const slot = url.searchParams.get("rpc") ? await connection.getSlot() : undefined;
+    return { ok: true, house: house.publicKey.toBase58(), covers: store.all().length, slot };
+  },
 
   // Phoenix account by wallet, read-only, plus the current SOL mark.
   "GET /phoenix": async (url) => ({ mark: await markPrice("SOL"), ...(await traderAccount(required(url, "authority"))) }),
@@ -348,7 +370,7 @@ const routes: Record<string, Handler> = {
 
   // The audit of the house from chain data (src/audit.ts), at most every five minutes.
   "GET /audit": async () => {
-    if (!audit || Date.now() - audit.at > 5 * 60_000) audit = { at: Date.now(), result: await auditHouse(client, connection, house.publicKey) };
+    if (!audit || Date.now() - audit.at > 5 * 60_000) audit = { at: Date.now(), result: await auditHouse(audits.client, audits.connection, house.publicKey) };
     return audit.result;
   },
 
@@ -385,6 +407,10 @@ createServer(async (req, res) => {
   } catch (e) {
     const err = e as Error & { status?: number };
     console.error(`${req.method} ${url.pathname}:`, err.message);
+    // A rate limit from the devnet RPC reaches the app as a short, plain message instead of a raw RPC error.
+    if (/429|Too Many Requests|rate limit/i.test(err.message)) {
+      return send(res, 503, { error: "the devnet network is busy right now, try again in a minute" });
+    }
     send(res, err.status ?? 500, { error: err.message });
   }
 }).listen(PORT, () => {

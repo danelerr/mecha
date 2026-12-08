@@ -1,5 +1,6 @@
 # Render's free plan puts the API to sleep after 15 minutes without visits, and waking it takes about a minute.
 # This keeps the judges' page awake while the hackathon is judged (until 15 December 2026); delete it afterwards.
+# It also checks that the API reaches the devnet RPC (?rpc=1): if not, the run fails and GitHub emails the owner.
 name: Keep the judges' page awake
 on:
   schedule:
@@ -8,6 +9,9 @@ on:
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
-      - run: curl -fsS --max-time 120 https://mecha-api-hlg0.onrender.com/health
+      - name: The judges' page answers
+        run: curl -fsS --max-time 120 -o /dev/null https://mecha-api-hlg0.onrender.com/try
+      - name: The API reaches the devnet RPC
+        run: curl -fsS --max-time 60 "https://mecha-api-hlg0.onrender.com/health?rpc=1"

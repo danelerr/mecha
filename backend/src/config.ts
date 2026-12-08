@@ -5,7 +5,10 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { AnchorProvider, Wallet } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
 
-export const DEVNET_RPC = process.env.MECHA_DEVNET_RPC || "https://api.devnet.solana.com"; // empty means the public RPC
+// A dedicated devnet RPC (MECHA_DEVNET_RPC) keeps the public one's rate limits away from buys and claims. The
+// public RPC stays for the audit, which needs getProgramAccounts (not on some providers' free tiers).
+export const PUBLIC_DEVNET_RPC = "https://api.devnet.solana.com";
+export const DEVNET_RPC = process.env.MECHA_DEVNET_RPC || PUBLIC_DEVNET_RPC; // empty means the public RPC
 export const PM_AMM_PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y");
 export const MUSDC = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ"); // devnet mUSDC, 6 decimals
 export const MUSDC_FAUCET = "https://pm-amm-devnet.vercel.app/api/faucet";
@@ -19,8 +22,8 @@ export function loadKeypair(envVar: string): Keypair {
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(json)));
 }
 
-export function devnetClient(signer: Keypair) {
-  const connection = new Connection(DEVNET_RPC, "confirmed");
+export function devnetClient(signer: Keypair, rpc = DEVNET_RPC) {
+  const connection = new Connection(rpc, "confirmed");
   const provider = new AnchorProvider(connection, new Wallet(signer), { commitment: "confirmed" });
   return { connection, client: PmAmmClient.fromProvider(provider, PM_AMM_PROGRAM_ID, MUSDC) };
 }

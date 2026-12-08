@@ -4,11 +4,12 @@
 import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import { AnchorProvider, Wallet } from "@anchor-lang/core";
 import { PmAmmClient } from "@pm-amm/sdk";
-import { DEVNET_RPC, MUSDC, PM_AMM_PROGRAM_ID } from "../src/config.js";
+import { MUSDC, PM_AMM_PROGRAM_ID, PUBLIC_DEVNET_RPC } from "../src/config.js";
 import { auditHouse } from "../src/audit.js";
 
 const house = new PublicKey(process.argv[2] ?? "GWjF59Yu3SeKAzoVFn5RUTtmsZqj1mY5TuUDa97BMrDq");
-const connection = new Connection(DEVNET_RPC, "confirmed");
+// The public RPC: the audit needs getProgramAccounts and no key, so anyone can run it.
+const connection = new Connection(PUBLIC_DEVNET_RPC, "confirmed");
 // A throwaway signer: the audit only reads.
 const provider = new AnchorProvider(connection, new Wallet(Keypair.generate()), { commitment: "confirmed" });
 const client = PmAmmClient.fromProvider(provider, PM_AMM_PROGRAM_ID, MUSDC);
